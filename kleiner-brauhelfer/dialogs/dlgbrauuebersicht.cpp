@@ -1,4 +1,7 @@
 #include "dlgbrauuebersicht.h"
+#include "dialogs/dlgstatistik.h"
+#include <QPushButton>
+#include <QHeaderView>
 #include "ui_dlgbrauuebersicht.h"
 #include "brauhelfer.h"
 #include "settings.h"
@@ -187,6 +190,57 @@ void DlgBrauUebersicht::build()
         ui->cbAuswahlL3->addItem(mAuswahlListe[i].label);
     }
     ui->table->build();
+
+    // ext-s15: CSV-Export der gefilterten Sude (sichtbare Spalten)
+    if (!findChild<QPushButton*>(QStringLiteral("btnCsvExport")))
+    {
+        QPushButton* btn = new QPushButton(tr("CSV exportieren…"), this);
+        btn->setObjectName(QStringLiteral("btnCsvExport"));
+        btn->setToolTip(tr("Die angezeigten Sude mit den sichtbaren Spalten als CSV-Datei speichern (Semikolon getrennt, für Excel/LibreOffice)"));
+        connect(btn, &QPushButton::clicked, this, [this]() {
+            QAbstractItemModel* model = ui->table->model();
+            QHeaderView* header = ui->table->horizontalHeader();
+            QList<int> spalten;
+            for (int v = 0; v < header->count(); ++v)
+            {
+                const int c = header->logicalIndex(v);
+                if (!header->isSectionHidden(c))
+                    spalten.append(c);
+            }
+            QList<QStringList> zeilen;
+            QStringList kopf;
+            for (int c : spalten)
+                kopf.append(model->headerData(c, Qt::Horizontal).toString().replace('\n', ' '));
+            zeilen.append(kopf);
+            for (int r = 0; r < model->rowCount(); ++r)
+            {
+                QStringList z;
+                for (int c : spalten)
+                {
+                    const QVariant v = model->data(model->index(r, c));
+                    switch (v.typeId())
+                    {
+                    case QMetaType::Double:
+                    case QMetaType::Float:
+                        z.append(QLocale().toString(v.toDouble(), 'f', 2));
+                        break;
+                    case QMetaType::QDate:
+                        z.append(QLocale().toString(v.toDate(), QLocale::ShortFormat));
+                        break;
+                    case QMetaType::QDateTime:
+                        z.append(QLocale().toString(v.toDateTime().date(), QLocale::ShortFormat));
+                        break;
+                    default:
+                        z.append(v.toString());
+                        break;
+                    }
+                }
+                zeilen.append(z);
+            }
+            DlgStatistik::csvSpeichern(this, tr("Brauuebersicht"), zeilen);
+        });
+        ui->horizontalLayoutFilter->addWidget(btn);
+    }
     ui->table->setDefaultContextMenu();
 }
 

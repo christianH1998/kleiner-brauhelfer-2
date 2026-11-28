@@ -1036,15 +1036,17 @@ static int rundlaufAbfuellart(Brauhelfer& bh, QTextStream& out)
         if (artAlt.toInt() == 0 && sud->data(row, ModelSud::ColAbfuellartEffektiv).toInt() != erwartet)
             p << QStringLiteral("abgeleitete Art %1 statt %2").arg(sud->data(row, ModelSud::ColAbfuellartEffektiv).toInt()).arg(erwartet);
 
-        // 2) Auswahl der abgeleiteten Art aendert nichts (beim Spunden ohne Schnellgaerprobe nur der Alkohol)
-        setze(ModelSud::ColAbfuellart, erwartet);
+        // 2) Auswahl der abgeleiteten Art aendert nichts (beim Spunden ohne Schnellgaerprobe nur der Alkohol);
+        //    bei bereits gewaehlter Art (ab ext-s13) erneutes Setzen dieser Art
+        const int auswahl = artAlt.toInt() > 0 ? artAlt.toInt() : erwartet;
+        setze(ModelSud::ColAbfuellart, auswahl);
         {
             QStringList ohne = nurArt;
-            if (erwartet == 4 && !sgpAlt.toBool())
+            if (auswahl == 4 && artAlt.toInt() == 0 && !sgpAlt.toBool())
                 ohne << QStringLiteral("Sud.erg_Alkohol");
             const QStringList d = diffOhne(s0, sudSnapshot(bh, row), ohne);
             if (!d.isEmpty())
-                p << QStringLiteral("Auswahl der abgeleiteten Art %1 aendert: ").arg(erwartet) + d.join(QStringLiteral("; "));
+                p << QStringLiteral("Auswahl der Art %1 aendert: ").arg(auswahl) + d.join(QStringLiteral("; "));
         }
 
         // Fuer die folgenden Arten ohne Spunden-Kennzeichen (wie die GUI)

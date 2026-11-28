@@ -17,6 +17,7 @@
 #include "dialogs/dlgausruestung.h"
 #include "dialogs/dlgbewertungen.h"
 #include "dialogs/dlgbrauuebersicht.h"
+#include "dialogs/dlgstatistik.h"
 #include "dialogs/dlgbrauprotokoll.h"
 #include "dialogs/dlgcheckupdate.h"
 #include "dialogs/dlgdatabasecleaner.h"
@@ -208,6 +209,10 @@ void MainWindow::initActions()
     });
     connect(ui->actionBrauUebersicht, &QAction::triggered, this, [this](){
         DlgBrauUebersicht* dlg = DlgAbstract::showDialog<DlgBrauUebersicht>(this, ui->actionBrauUebersicht);
+        dlg->select(mSud->id());
+    });
+    connect(ui->actionStatistik, &QAction::triggered, this, [this](){
+        DlgStatistik* dlg = DlgAbstract::showDialog<DlgStatistik>(this, ui->actionStatistik);
         dlg->select(mSud->id());
     });
     connect(ui->actionBrauprotokoll, &QAction::triggered, this, [this](){
@@ -468,6 +473,7 @@ void MainWindow::restoreView()
     DlgAusruestung::restoreView();
     DlgBewertungen::restoreView();
     DlgBrauUebersicht::restoreView();
+    DlgStatistik::restoreView(QStringLiteral("DlgStatistik"), DlgStatistik::Dialog);
     DlgBrauprotokoll::restoreView();
     DlgCheckUpdate::restoreView();
     DlgDatabaseCleaner::restoreView();
@@ -537,6 +543,7 @@ void MainWindow::updateTabs(Settings::Modules modules)
     }
     if (modules.testFlag(Settings::ModuleBrauuebersicht))
         ui->actionBrauUebersicht->setVisible(gSettings->isModuleEnabled(Settings::ModuleBrauuebersicht));
+        ui->actionStatistik->setVisible(gSettings->isModuleEnabled(Settings::ModuleBrauuebersicht));
     if (modules.testFlag(Settings::ModuleAusruestung))
         ui->actionAusruestung->setVisible(gSettings->isModuleEnabled(Settings::ModuleAusruestung));
     if (modules.testFlag(Settings::ModuleAusdruck))

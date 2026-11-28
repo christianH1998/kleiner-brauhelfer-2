@@ -64,6 +64,7 @@ SOURCES += \
     dialogs/dlgbewertungen.cpp \
     dialogs/dlgbrauprotokoll.cpp \
     dialogs/dlgbrauuebersicht.cpp \
+    dialogs/dlgstatistik.cpp \
     dialogs/dlgcheckupdate.cpp \
     dialogs/dlgdatabasecleaner.cpp \
     dialogs/dlgdatenbank.cpp \
@@ -174,6 +175,7 @@ HEADERS += \
     dialogs/dlgbewertungen.h \
     dialogs/dlgbrauprotokoll.h \
     dialogs/dlgbrauuebersicht.h \
+    dialogs/dlgstatistik.h \
     dialogs/dlgcheckupdate.h \
     dialogs/dlgdatabasecleaner.h \
     dialogs/dlgdatenbank.h \

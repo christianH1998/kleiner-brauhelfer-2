@@ -952,3 +952,28 @@ Prüfliste fachmodelle.md §8: P26 (Heizleistung/Aufheizdauer), P27 (Vergärungs
 Tests: --rundlauf-kalibrierung erweitert (alle OK); Regressionsvergleich: einzige Abweichung
   = zweite Anlage "Neue Brauanlage", die beim Anwendertest S14 in der Testdatenbank
   gespeichert wurde; Rundlauftests und Umkehrtest OK.
+
+==========================================================================================
+Stufe S15 (ext-s15): Statistik und CSV-Export
+==========================================================================================
+Neuer Dialog "Statistik" (Toolbar neben der Brauübersicht, aktueller Sud vorausgewählt):
+  - Verluste je Brauschritt: Balken Soll/Ist für Brauwasser (Haupt- + Nachguss),
+    Pfannevoll, Kochende vor dem Hopfenseihen, Ausschlagwürze, Anstellen und Abfüllen;
+    Tabelle der Verluste dazwischen (Treber, Verdampfung, Hopfen/Trub, Kühlen/Umfüllen,
+    Gärung) mit Soll, Ist, Abweichung und Anteil am Brauwasser, Kennzeichnung gemessen/
+    Braudaten. Mengen bei 20 °C; Brauwasser-Ist nur mit gemessenem Haupt- und Nachguss.
+  - Gärverlauf-Vergleich: Sude mit Hauptgärverlauf anhaken; Restextrakt, scheinbarer
+    Vergärungsgrad oder Temperatur über die Tage seit dem ersten Eintrag.
+  - Anlagenparameter über die Zeit: Ausbeute, Verdampfung, Treberaufnahme, Heizleistung
+    je Sud (gültige Sude gefüllt, Ausreißer/ungültige grau, Regeln wie Kalibrieren) und
+    der Wert der Anlage laut Historie als Stufenlinie bis heute.
+  - "CSV exportieren…": Daten des aktuellen Reiters (Semikolon, Dezimalkomma, UTF-8 mit
+    BOM für Excel).
+Brauübersicht: Knopf "CSV exportieren…" exportiert die gefilterten Sude mit den
+  sichtbaren Spalten.
+Keine DB- und keine Berechnungsänderung; Hefe-Vergleich wie bisher in der Brauübersicht.
+Testdaten: 6 weitere gebraute Sude (Präfix "Test S15:") mit vollständigem Brauprotokoll,
+  Gärverläufen, Abfüllarten 1/2/4/6, Bewertungen und Kalibrier-Historie
+  (Testdatenbank/testdaten_s15.py, nicht im Repository).
+Rundlauftest Abfüllart korrigiert: Bei bereits gewählter Abfüllart wird diese erneut gesetzt
+  (vorher fälschlich die aus Spunden/Speise abgeleitete Art; fiel erst mit Art 6 auf).

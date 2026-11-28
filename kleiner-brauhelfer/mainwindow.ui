@@ -159,6 +159,7 @@
    <addaction name="actionRohstoffe"/>
    <addaction name="actionAusruestung"/>
    <addaction name="actionBrauUebersicht"/>
+   <addaction name="actionStatistik"/>
    <addaction name="actionBrauprotokoll"/>
    <addaction name="actionPrintout"/>
    <addaction name="actionFertigesBier"/>
@@ -344,6 +345,20 @@
    </property>
    <property name="visible">
     <bool>true</bool>
+   </property>
+  </action>
+  <action name="actionStatistik">
+   <property name="checkable">
+    <bool>true</bool>
+   </property>
+   <property name="icon">
+    <iconset theme="brauuebersicht"/>
+   </property>
+   <property name="text">
+    <string>Statistik</string>
+   </property>
+   <property name="toolTip">
+    <string>Statistik: Verluste je Brauschritt, Gärverlauf-Vergleich, Anlagenparameter über die Zeit, CSV-Export</string>
    </property>
   </action>
   <action name="actionBrauUebersicht">
