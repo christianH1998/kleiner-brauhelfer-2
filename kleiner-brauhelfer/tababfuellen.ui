@@ -2259,6 +2259,26 @@
         <item>
          <layout class="QHBoxLayout" name="horizontalLayout_17">
           <item>
+           <widget class="PushButton" name="btnFertigesBier">
+            <property name="toolTip">
+             <string>Übersicht fertiges Bier: was ist wirklich in der Flasche (Ist, Soll, Herkunft), mit Drucken/PDF</string>
+            </property>
+            <property name="text">
+             <string>Fertiges Bier</string>
+            </property>
+            <property name="icon">
+             <iconset theme="ausdruck"/>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="Line" name="line_fertig">
+            <property name="orientation">
+             <enum>Qt::Orientation::Vertical</enum>
+            </property>
+           </widget>
+          </item>
+          <item>
            <widget class="PushButton" name="btnSudAbgefuellt">
             <property name="toolTip">
              <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Mit Klick auf den Button wird der &lt;span style=&quot; font-weight:600;&quot;&gt;Sud&lt;/span&gt; als &lt;span style=&quot; font-weight:600;&quot;&gt;abgefüllt&lt;/span&gt; markiert.&lt;/p&gt;&lt;p&gt;Der Button ist nur dann aktiv, wenn vorher im &lt;span style=&quot; font-weight:600;&quot;&gt;Tab Braudaten&lt;/span&gt; der Sud als gebraut markiert wurde.&lt;/p&gt;&lt;p&gt;Nach Klick wird der Button Sud abgefüllt ausgegraut und inaktiv. &lt;/p&gt;&lt;p&gt;&lt;span style=&quot; font-weight:600; color:#fc0107;&quot;&gt;Achtung:&lt;/span&gt; Der Kleine Brauhelfer sperrt diese Funktion, bis nicht alle Zugaben zur Gärung eingebracht und fallweise entnommen wurden.&lt;/p&gt;&lt;p&gt;Über das Menü &amp;quot;Sud zurücksetzen&amp;quot; kann die Aktion rückgängig gemacht werden. In diesem Fall sind alle Zugaben erneut als Gabe auszuführen und gegebenbenfalls zu entnehmen.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>

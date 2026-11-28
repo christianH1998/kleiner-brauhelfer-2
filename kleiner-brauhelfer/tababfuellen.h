@@ -43,6 +43,7 @@ private slots:
     void on_cbAbfuellart_activated(int index);
     void on_btnZuckerProLiterVorschlag_clicked();
     void on_cbSpundenZucker_clicked(bool checked);
+    void on_btnFertigesBier_clicked();
     void on_tbZuckerFaktor_valueChanged(double);
     void on_tbFlaschengroesse_valueChanged(double);
     void on_btnSudAbgefuellt_clicked();

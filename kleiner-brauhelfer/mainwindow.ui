@@ -161,6 +161,7 @@
    <addaction name="actionBrauUebersicht"/>
    <addaction name="actionBrauprotokoll"/>
    <addaction name="actionPrintout"/>
+   <addaction name="actionFertigesBier"/>
    <addaction name="actionEtikett"/>
    <addaction name="actionBewertungen"/>
    <addaction name="separator"/>
@@ -410,6 +411,17 @@
    </property>
    <property name="text">
     <string>Ausdruck</string>
+   </property>
+  </action>
+  <action name="actionFertigesBier">
+   <property name="icon">
+    <iconset theme="abgefuellt"/>
+   </property>
+   <property name="text">
+    <string>Fertiges Bier</string>
+   </property>
+   <property name="toolTip">
+    <string>Übersicht fertiges Bier: was ist wirklich in der Flasche (Ist, Soll, Herkunft), mit Drucken/PDF</string>
    </property>
   </action>
   <action name="actionEtikett">

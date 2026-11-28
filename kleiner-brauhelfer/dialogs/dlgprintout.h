@@ -21,6 +21,7 @@ public:
     void loadSettings() Q_DECL_OVERRIDE;
     static void restoreView();
     void select(const QVariant &sudId);
+    void setAuswahl(const QString &vorlage);
 
 private slots:
     void updateSelections();

@@ -95,6 +95,12 @@ void DlgPrintout::select(const QVariant &sudId)
     ui->table->selectRow(row);
 }
 
+void DlgPrintout::setAuswahl(const QString &vorlage)
+{
+    if (ui->cbAuswahl->findText(vorlage) >= 0)
+        ui->cbAuswahl->setCurrentText(vorlage);
+}
+
 void DlgPrintout::updateSelections()
 {
     QStringList lst;

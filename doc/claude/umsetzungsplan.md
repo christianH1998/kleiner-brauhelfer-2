@@ -156,7 +156,7 @@ Eine gebündelte, idempotente Migration in `database_update.cpp` mit `ALTER TABL
   - Fass – Zwangskarbonisierung: Temperatur → Druck für Ziel-CO2, kein Zucker
   - Altsude: Abfüllart aus `Spunden`/`Speisemenge` ableiten (−1 = abgeleitet), Rechnung unverändert; Wechsel blendet nur um, ändert keine Werte. Offene Rückfrage an Anwender in S13: weitere Varianten (Fass mit Zucker, Speise + Zucker)?
 
-**S13b Gesamtübersicht fertiges Bier (ext-s13b)** – *neu, Anwender 2026-11-21*
+**S13b Gesamtübersicht fertiges Bier (ext-s13b)** – *neu, Anwender 2026-11-21; umgesetzt als Vorlage `fertigesbier.html` im Ausdruck-Dialog, Aufruf Toolbar + Reiter Abfüllen*
 - Kompakte Übersicht „Was ist wirklich in der Flasche“: abgefüllte Menge (gemessen) und Anzahl Flaschen, Alkohol fertiges Bier, Stammwürze Ist, Restextrakt und Vergärungsgrad, Bittere und Farbe Ist, CO2 (Ziel/Ist), Abfüllart mit Zucker bzw. Speise je Flasche, Hefe, Brau-, Abfüll- und Reifedatum, Bewertung. Dazu je Wert die Herkunft (gemessen/berechnet) und der Sollwert zum Vergleich.
 - Leicht erreichbar: Knopf im Reiter Abfüllen, in der Toolbar bzw. Sudauswahl (ausgewählter Sud) und im Menü. Als Dialog mit Drucken/PDF über die vorhandene Mustache-Vorlagentechnik (`templatetags.cpp`, `data/Webview/`). Vorhandene `zusammenfassung.html` als Ausgangspunkt prüfen.
 - Platz nach S13, weil die Übersicht Abfüllart (S13) und gemessene Mengen (S12) braucht. Eine erste Version mit vorhandenen Daten wäre auch früher möglich.

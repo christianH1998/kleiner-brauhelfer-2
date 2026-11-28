@@ -1,6 +1,7 @@
 #include "tababfuellen.h"
 #include "ui_tababfuellen.h"
 #include <QMessageBox>
+#include <QAction>
 #include <qmath.h>
 #include "brauhelfer.h"
 #include "biercalc.h"
@@ -560,6 +561,13 @@ void TabAbfuellen::on_cbAbfuellart_activated(int index)
         return;
     if (art != mSud->getAbfuellart())
         setAbfuellart(art);
+}
+
+void TabAbfuellen::on_btnFertigesBier_clicked()
+{
+    // ext-s13b: gleiche Aktion wie in der Toolbar
+    if (QAction* action = window()->findChild<QAction*>(QStringLiteral("actionFertigesBier")))
+        action->trigger();
 }
 
 void TabAbfuellen::on_cbSpundenZucker_clicked(bool checked)

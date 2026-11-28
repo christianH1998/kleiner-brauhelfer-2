@@ -1,0 +1,122 @@
+<!DOCTYPE HTML>
+<html>
+<head>
+  <meta charset="utf-8">
+  <link rel="stylesheet" type="text/css" href="{{Style}}">
+</head>
+<body>
+
+  {{#Rezept}}
+  <div class="r" align="center">
+    <h1>{{Name}} {{#Nummer}}(#{{Nummer}}){{/Nummer}}</h1>
+    <h3>Fertiges Bier{{#Kategorie}} &middot; {{Kategorie}}{{/Kategorie}}</h3>
+  </div>
+  {{/Rezept}}
+
+  <div class="rm" align="center">
+    <table>
+      <tr>
+        <td valign="top" align="right">
+          <div style="background-color:{{Sud.FarbeRgb}};padding:0px;margin:0px;width:132px;height:132px">
+            <img class="glas" style="padding:0px;margin:-4px;width:140px;height:140px">
+          </div>
+        </td>
+        <td valign="top">
+          <table>
+            <tr>
+              <th></th>
+              <th style="padding:0 15px;">In der Flasche</th>
+              <th style="padding:0 15px;">Soll</th>
+              <th></th>
+              <th style="padding:0 15px;" align="left">Herkunft</th>
+            </tr>
+            {{#Fertig.Zeilen}}
+            <tr>
+              <td>{{Name}}</td>
+              <td class="value" align="center">{{Ist}}</td>
+              <td align="center">{{Soll}}</td>
+              <td>{{Einheit}}</td>
+              <td style="padding:0 15px;"><i>{{Herkunft}}</i></td>
+            </tr>
+            {{/Fertig.Zeilen}}
+          </table>
+        </td>
+      </tr>
+    </table>
+  </div>
+
+  <div class="rm" align="center">
+    <table>
+      <tr>
+        <td style="padding:0 20px;">Abf&uuml;llart</td>
+        <td class="value">{{Fertig.Abfuellart}}</td>
+      </tr>
+      {{#Fertig.ZuckerFlasche}}
+      <tr>
+        <td style="padding:0 20px;">Zucker</td>
+        <td class="value">{{Fertig.ZuckerFlasche}}</td>
+      </tr>
+      {{/Fertig.ZuckerFlasche}}
+      {{#Fertig.SpeiseFlasche}}
+      <tr>
+        <td style="padding:0 20px;">Speise</td>
+        <td class="value">{{Fertig.SpeiseFlasche}}</td>
+      </tr>
+      {{/Fertig.SpeiseFlasche}}
+      {{#Fertig.Spundungsdruck}}
+      <tr>
+        <td style="padding:0 20px;">Spundungsdruck</td>
+        <td class="value">{{Fertig.Spundungsdruck}} bar</td>
+      </tr>
+      {{/Fertig.Spundungsdruck}}
+      <tr>
+        <td style="padding:0 20px;">Braudatum</td>
+        <td class="value">{{Sud.Braudatum}}</td>
+      </tr>
+      <tr>
+        <td style="padding:0 20px;">Abf&uuml;lldatum</td>
+        <td class="value">{{Sud.Abfuelldatum}}</td>
+      </tr>
+      {{#Sud.ReifungStart}}
+      <tr>
+        <td style="padding:0 20px;">Reifung ab</td>
+        <td class="value">{{Sud.ReifungStart}}</td>
+      </tr>
+      {{/Sud.ReifungStart}}
+      <tr>
+        <td style="padding:0 20px;">Reifezeit</td>
+        <td class="value">{{Rezept.Reifezeit}} Wochen{{#Fertig.ReifAb}} (trinkreif ab {{Fertig.ReifAb}}){{/Fertig.ReifAb}}</td>
+      </tr>
+      {{#Sud.BewertungSterne}}
+      <tr>
+        <td style="padding:0 20px;">Bewertung</td>
+        <td>{{{Sud.BewertungSterne}}}</td>
+      </tr>
+      {{/Sud.BewertungSterne}}
+    </table>
+  </div>
+
+  {{#Zutaten.Hefe}}
+  <div class="rm bg_hefe" align="center">
+    <img src="images/hefe.svg" height="50px">
+    <table>
+    {{#Liste}}
+    <tr>
+      <td>{{Name}}</td>
+      <td style="padding:0 20px;">{{Typ}}</td>
+    </tr>
+    {{/Liste}}
+    </table>
+  </div>
+  {{/Zutaten.Hefe}}
+
+  {{#Sud.BemerkungAbfuellen}}
+  <div class="rm bg_kommentar" align="center">
+    <h3>Bemerkung Abf&uuml;llen</h3>
+    {{{Sud.BemerkungAbfuellen}}}
+  </div>
+  {{/Sud.BemerkungAbfuellen}}
+
+  <p align="center"><small>{{App.Name}} {{App.Version}}</small></p>
+</body>
+</html>

@@ -874,3 +874,21 @@ Test:
     Alkohol ohne Verdünnung, 0 g/L = kein Zucker; Zwangskarbonisierung ohne Zucker/Speise
     und ohne Zuwachs; Spunden = Rezept-Alkohol bzw. Schnellgärprobe; Rückweg exakt: alle OK.
   - Rundlauftests Hopfen/Malz/Wasser/Nachiso/Protokoll/Farbmalz und Umkehrtest: OK.
+
+==========================================================================================
+Stufe S13b (ext-s13b): Gesamtübersicht fertiges Bier
+==========================================================================================
+Neu:
+  - Übersicht "Fertiges Bier": Was ist wirklich in der Flasche. Tabelle mit Ist-Wert, Soll
+    und Herkunft (gemessen/berechnet/geschätzt) für abgefüllte Menge, Flaschen, Alkohol,
+    Stammwürze, Restextrakt, Vergärungsgrad, Bittere, Farbe und CO2. Dazu Abfüllart mit
+    Zucker bzw. Speise je Flasche, Spundungsdruck, Brau-/Abfüll-/Reifedatum, trinkreif ab
+    (Reifungsbeginn + Reifezeit), Bewertung, Hefe und Bemerkung Abfüllen.
+  - Aufruf: Knopf "Fertiges Bier" in der Toolbar (aktueller Sud) und im Reiter Abfüllen.
+    Öffnet den Ausdruck-Dialog mit der Vorlage "fertigesbier" (Drucken/PDF, Vorlage dort
+    auch auswählbar und bearbeitbar).
+  - Technik: neue Mustache-Vorlage data/Webview/fertigesbier.html, Tags unter "Fertig"
+    (Zeilen, Abfuellart, ZuckerFlasche, SpeiseFlasche, Spundungsdruck, ReifAb) in
+    templatetags.cpp. Flaschengröße und Süßkraft aus den Einstellungen des Reiters Abfüllen.
+Keine DB-Änderung, keine Änderung an Berechnungen.
+Tests: Regressionsvergleich ohne Abweichungen.

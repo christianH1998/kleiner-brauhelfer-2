@@ -218,6 +218,12 @@ void MainWindow::initActions()
         DlgPrintout* dlg = DlgAbstract::showDialog<DlgPrintout>(this, ui->actionPrintout);
         dlg->select(mSud->id());
     });
+    connect(ui->actionFertigesBier, &QAction::triggered, this, [this](){
+        // ext-s13b: Ausdruck-Dialog mit der Vorlage "Fertiges Bier"
+        DlgPrintout* dlg = DlgAbstract::showDialog<DlgPrintout>(this, ui->actionPrintout);
+        dlg->setAuswahl(QStringLiteral("fertigesbier"));
+        dlg->select(mSud->id());
+    });
     connect(ui->actionEtikett, &QAction::triggered, this, [this](){
         DlgEtikett* dlg = DlgAbstract::showDialog<DlgEtikett>(this, ui->actionEtikett);
         dlg->select(mSud->id());
@@ -535,6 +541,7 @@ void MainWindow::updateTabs(Settings::Modules modules)
         ui->actionAusruestung->setVisible(gSettings->isModuleEnabled(Settings::ModuleAusruestung));
     if (modules.testFlag(Settings::ModuleAusdruck))
         ui->actionPrintout->setVisible(gSettings->isModuleEnabled(Settings::ModuleAusdruck));
+        ui->actionFertigesBier->setVisible(gSettings->isModuleEnabled(Settings::ModuleAusdruck));
     if (modules.testFlag(Settings::ModuleEtikett))
         ui->actionEtikett->setVisible(gSettings->isModuleEnabled(Settings::ModuleEtikett));
     if (modules.testFlag(Settings::ModuleBewertung))

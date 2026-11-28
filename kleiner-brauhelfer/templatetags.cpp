@@ -6,6 +6,7 @@
 #include <QTextDocument>
 #include <qmath.h>
 #include "brauhelfer.h"
+#include "modelmesswerte.h"
 #include "biercalc.h"
 #include "settings.h"
 #include "mainwindow.h"
@@ -204,6 +205,75 @@ void TemplateTags::erstelleTagListe(QVariantMap &ctx, int sudRow)
             }
         }
         ctx[QStringLiteral("Sud")] = ctxSud;
+
+        // Fertiges Bier (ext-s13b): Was ist wirklich in der Flasche, je Wert Ist, Soll und Herkunft
+        {
+            ModelSud *ms = bh->modelSud();
+            ModelMesswerte *mw = bh->modelMesswerte();
+            auto d = [&](int col) { return ms->data(sudRow, col).toDouble(); };
+            auto zahl = [&](double v, int prec) { return locale.toString(v, 'f', prec); };
+            const bool gebraut = status != Brauhelfer::SudStatus::Rezept;
+            const bool sgp = ms->data(sudRow, ModelSud::ColSchnellgaerprobeAktiv).toBool();
+            const int art = ms->data(sudRow, ModelSud::ColAbfuellartEffektiv).toInt();
+            const bool spunden = art == static_cast<int>(Brauhelfer::Abfuellart::Spunden) || art == static_cast<int>(Brauhelfer::Abfuellart::SpundenZucker);
+            const double flasche = gSettings->value(QStringLiteral("TabAbfuellen/FlaschenGroesse"), 0.5).toDouble();
+            const double zuckerFaktor = gSettings->value(QStringLiteral("TabAbfuellen/ZuckerFaktor"), 1.0).toDouble();
+            const double jungbier = d(ModelSud::ColJungbiermengeAbfuellen);
+            const double menge = d(ModelSud::Colerg_AbgefuellteBiermenge);
+            QVariantList zeilen;
+            auto zeile = [&](const QString &name, const QString &ist, const QString &soll, const QString &einheit, const QString &herkunft) {
+                zeilen.append(QVariantMap({{"Name", name}, {"Ist", ist}, {"Soll", soll}, {"Einheit", einheit}, {"Herkunft", herkunft}}));
+            };
+            const QString gemessen = QObject::tr("gemessen");
+            const QString berechnet = QObject::tr("berechnet");
+            zeile(QObject::tr("Abgefüllte Menge"), zahl(menge, 1), zahl(d(ModelSud::ColMenge), 1), QStringLiteral("L"),
+                  mw->wert(sudId, ModelMesswerte::SchrittAbfuellen, ModelMesswerte::GroesseVolumen).isValid()
+                      ? QObject::tr("gemessen (Protokoll)") : QObject::tr("aus Jungbiermenge (Eingabe Abfüllen)"));
+            if (flasche > 0.0 && !spunden && art != static_cast<int>(Brauhelfer::Abfuellart::Zwangskarbonisierung))
+                zeile(QObject::tr("Flaschen à %1 L").arg(zahl(flasche, 2)), zahl(menge / flasche, 0), QString(), QObject::tr("Stück"), berechnet);
+            QString herkunftAlk;
+            if (sgp)
+                herkunftAlk = QObject::tr("berechnet aus SW und Schnellgärprobe");
+            else if (spunden)
+                herkunftAlk = QObject::tr("geschätzt aus dem Vergärungsgrad der Hefe");
+            else
+                herkunftAlk = QObject::tr("berechnet aus SW und Restextrakt Jungbier");
+            if (ms->data(sudRow, ModelSud::ColZuckerAnteil).toDouble() > 0.0 || ms->data(sudRow, ModelSud::ColSpeiseAnteil).toDouble() > 0.0)
+                herkunftAlk += QObject::tr(", inkl. Nachgärung Zucker/Speise");
+            zeile(QObject::tr("Alkohol"), zahl(d(ModelSud::Colerg_Alkohol), 1), zahl(d(ModelSud::ColAlkoholSoll), 1), QStringLiteral("%vol"), herkunftAlk);
+            zeile(QObject::tr("Stammwürze"), zahl(d(ModelSud::ColSWIst), 1), zahl(d(ModelSud::ColSW), 1), QStringLiteral("°P"),
+                  mw->wert(sudId, ModelMesswerte::SchrittAnstellen, ModelMesswerte::GroesseExtrakt).isValid() ? QObject::tr("gemessen (Protokoll)")
+                  : gebraut ? QObject::tr("Braudaten") : QObject::tr("Rezept"));
+            zeile(QObject::tr("Restextrakt"), zahl(d(ModelSud::ColSREIst), 1), zahl(d(ModelSud::ColSREErwartet), 1), QStringLiteral("°P"),
+                  sgp ? QObject::tr("gemessen (Schnellgärprobe)") : QObject::tr("gemessen (Jungbier)"));
+            zeile(QObject::tr("Vergärungsgrad"), zahl(d(ModelSud::ColsEVG), 0), zahl(d(ModelSud::ColVergaerungsgrad), 0), QStringLiteral("%"), berechnet);
+            zeile(QObject::tr("Bittere"), zahl(d(ModelSud::ColIbuIst), 0), zahl(d(ModelSud::ColIBU), 0), QStringLiteral("IBU"), QObject::tr("berechnet (auf Anstellmenge)"));
+            zeile(QObject::tr("Farbe"), zahl(d(ModelSud::ColFarbeIst), 0), zahl(d(ModelSud::Colerg_Farbe), 0), QStringLiteral("EBC"), QObject::tr("berechnet (auf Anstellmenge)"));
+            const double co2Ist = d(ModelSud::ColCO2Ist);
+            zeile(QObject::tr("CO₂"), co2Ist > 0.0 ? zahl(co2Ist, 1) : QStringLiteral("–"), zahl(d(ModelSud::ColCO2), 1), QStringLiteral("g/L"),
+                  co2Ist > 0.0 ? QObject::tr("gemessen (Nachgärverlauf)") : QObject::tr("noch nicht gemessen; Soll = Ziel-Karbonisierung"));
+            QVariantMap ctxFertig;
+            ctxFertig[QStringLiteral("Zeilen")] = zeilen;
+            const QStringList artNamen = {QObject::tr("Zucker gesamt (abgeleitet)"), QObject::tr("Zucker gesamt"), QObject::tr("Zucker in die Flasche"),
+                                          QObject::tr("Speise"), QObject::tr("Spunden"), QObject::tr("Zwangskarbonisierung"), QObject::tr("Spunden mit Zuckerausgleich")};
+            ctxFertig[QStringLiteral("Abfuellart")] = art >= 0 && art < artNamen.size() ? artNamen[art] : QString();
+            if (jungbier > 0.0 && flasche > 0.0)
+            {
+                const double zucker = d(ModelSud::ColZuckerAnteil) / (zuckerFaktor > 0.0 ? zuckerFaktor : 1.0);
+                if (zucker > 0.0)
+                    ctxFertig[QStringLiteral("ZuckerFlasche")] = QObject::tr("%1 g Zucker je Flasche (%2 g gesamt)").arg(zahl(zucker / jungbier * flasche, 1), zahl(zucker, 0));
+                const double speise = d(ModelSud::ColSpeiseAnteil);
+                if (speise > 0.0)
+                    ctxFertig[QStringLiteral("SpeiseFlasche")] = QObject::tr("%1 mL Speise je Flasche (%2 mL gesamt)").arg(zahl(speise / jungbier * flasche, 0), zahl(speise, 0));
+            }
+            if (spunden)
+                ctxFertig[QStringLiteral("Spundungsdruck")] = zahl(d(ModelSud::ColSpundungsdruck), 1);
+            const QDate reifung = ms->data(sudRow, ModelSud::ColReifungStart).toDate();
+            const int reifezeit = ms->data(sudRow, ModelSud::ColReifezeit).toInt();
+            if (reifung.isValid() && reifezeit > 0)
+                ctxFertig[QStringLiteral("ReifAb")] = locale.toString(reifung.addDays(7 * reifezeit), QLocale::ShortFormat);
+            ctx[QStringLiteral("Fertig")] = ctxFertig;
+        }
 
         SudObject sud(bh, sudId);
 
