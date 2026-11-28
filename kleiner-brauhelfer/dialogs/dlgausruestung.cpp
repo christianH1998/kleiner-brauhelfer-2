@@ -14,6 +14,10 @@
 #include "model/datedelegate.h"
 #include "model/sudnamedelegate.h"
 #include "dialogs/dlgverdampfung.h"
+#include "dialogs/dlgkalibrierung.h"
+#include "kalibrierung.h"
+#include <QGridLayout>
+#include <QPushButton>
 #include "biercalc.h"
 #include <QDialog>
 #include <QDialogButtonBox>
@@ -74,6 +78,23 @@ DlgAusruestung::DlgAusruestung(QWidget *parent) :
 
     ui->splitterVertical->setSizes({100, 100});
     ui->splitterLeft->setSizes({200, 100, 50});
+
+    // ext-s14: Kalibrierung mit Vorschau, Ausreissern und Historie
+    auto knopf = [this](Kalibrierung::Parameter p, const QString &text) {
+        QPushButton* btn = new QPushButton(text, this);
+        btn->setToolTip(tr("Kalibrierung aus den gebrauten Suden: Vorschau je Sud, Median oder Mittelwert, Ausreißer, Übernahme mit Historie"));
+        connect(btn, &QPushButton::clicked, this, [this, p]() {
+            DlgKalibrierung dlg(sourceRow(), p, this);
+            dlg.exec();
+            updateValues();
+            updateDurchschnitt();
+        });
+        return btn;
+    };
+    if (QGridLayout* grid = qobject_cast<QGridLayout*>(ui->groupBox_17->layout()))
+        grid->addWidget(knopf(Kalibrierung::Ausbeute, tr("Kalibrieren…")), 8, 0, 1, 5, Qt::AlignRight);
+    if (QGridLayout* grid = qobject_cast<QGridLayout*>(ui->groupBox_20->layout()))
+        grid->addWidget(knopf(Kalibrierung::Treberaufnahme, tr("Kalibrieren…")), 4, 4);
 
     modulesChanged(Settings::ModuleAlle);
     connect(gSettings, &Settings::modulesChanged, this, &DlgAusruestung::modulesChanged);
@@ -274,6 +295,11 @@ void DlgAusruestung::on_btnGeraetLoeschen_clicked()
     }
 }
 
+int DlgAusruestung::sourceRow() const
+{
+    return static_cast<ProxyModel*>(ui->tableViewAnlagen->model())->mapRowToSource(mRow);
+}
+
 QVariant DlgAusruestung::data(int col) const
 {
     ProxyModel *model = static_cast<ProxyModel*>(ui->tableViewAnlagen->model());
@@ -342,50 +368,24 @@ void DlgAusruestung::updateValues()
 
 void DlgAusruestung::updateDurchschnitt()
 {
+    // ext-s14: gleiche Regeln wie der Dialog Kalibrieren (Gueltigkeit, Ausreisser, Methode)
     QString anlage = data(ModelAusruestung::ColName).toString();
-    ProxyModelSud modelSud;
-    modelSud.setSourceModel(bh->modelSud());
-    QRegularExpression regExp(QStringLiteral("^%1$").arg(QRegularExpression::escape(anlage)));
-    modelSud.setFilterKeyColumn(ModelSud::ColAnlage);
-    modelSud.setFilterRegularExpression(regExp);
-    modelSud.setFilterStatus(ProxyModelSud::Gebraut | ProxyModelSud::Abgefuellt | ProxyModelSud::Verbraucht);
-    modelSud.sort(ModelSud::ColBraudatum, Qt::DescendingOrder);
-    int nAusbeute = 0;
-    int nVerdampfung = 0;
-    int N = 0;
-    double ausbeute = 0.0;
-    double verdampfung = 0.0;
-    for (int i = 0; i < modelSud.rowCount(); ++i)
-    {
-        if (!modelSud.index(i, ModelSud::ColAusbeuteIgnorieren).data().toBool())
-        {
-            if (N < ui->sliderAusbeuteSude->value())
-            {
-                double val = modelSud.index(i, ModelSud::Colerg_EffektiveAusbeute).data().toDouble();
-                if (val > 0)
-                {
-                    ausbeute += val;
-                    nAusbeute++;
-                }
-                val = modelSud.index(i, ModelSud::ColVerdampfungsrateIst).data().toDouble();
-                if (val > 0)
-                {
-                    verdampfung += val;
-                    ++nVerdampfung;
-                }
-            }
-            ++N;
-        }
-    }
-    if (nAusbeute > 0)
-        ausbeute /= nAusbeute;
-    if (nVerdampfung > 0)
-        verdampfung /= nVerdampfung;
+    const int n = qMax(1, ui->sliderAusbeuteSude->value());
+    const Kalibrierung::Methode methode = DlgKalibrierung::methode();
+    const bool nurGemessen = DlgKalibrierung::nurGemessen();
+    Kalibrierung::Ergebnis ausbeute = Kalibrierung::berechne(bh, anlage, Kalibrierung::Ausbeute, methode, n, nurGemessen);
+    Kalibrierung::Ergebnis verdampfung = Kalibrierung::berechne(bh, anlage, Kalibrierung::Verdampfung, methode, n, nurGemessen);
+    mAnzahlAusbeute = ausbeute.anzahl;
+    mAnzahlVerdampfung = verdampfung.anzahl;
+    const int N = qMax(ausbeute.verfuegbar, verdampfung.verfuegbar);
     ui->sliderAusbeuteSude->setMaximum(N);
     ui->sliderAusbeuteSude->setEnabled(N > 1);
-    ui->tbAusbeuteMittel->setValue(ausbeute);
-    ui->tbVerdampfungMittel->setValue(verdampfung);
+    ui->tbAusbeuteMittel->setValue(ausbeute.wert);
+    ui->tbVerdampfungMittel->setValue(verdampfung.wert);
     ui->tbAusbeuteSude->setValue(ui->sliderAusbeuteSude->value());
+    const QString m = methode == Kalibrierung::Mittelwert ? tr("Mittelwert") : tr("Median");
+    ui->tbAusbeuteMittel->setToolTip(tr("%1 aus %2 Suden, %3 Ausreißer nicht mitgerechnet").arg(m).arg(ausbeute.anzahl).arg(ausbeute.ausreisser));
+    ui->tbVerdampfungMittel->setToolTip(tr("%1 aus %2 Suden, %3 Ausreißer nicht mitgerechnet").arg(m).arg(verdampfung.anzahl).arg(verdampfung.ausreisser));
 }
 
 void DlgAusruestung::on_tbName_editingFinished()
@@ -433,9 +433,8 @@ void DlgAusruestung::on_tbAusbeute_editingFinished()
 
 void DlgAusruestung::on_btnAusbeuteMittel_clicked()
 {
-    double prevValue = data(ModelAusruestung::ColSudhausausbeute).toDouble();
-    if (prevValue != ui->tbAusbeuteMittel->value())
-        setData(ModelAusruestung::ColSudhausausbeute, ui->tbAusbeuteMittel->value());
+    if (mAnzahlAusbeute > 0)
+        DlgKalibrierung::uebernehmen(sourceRow(), Kalibrierung::Ausbeute, ui->tbAusbeuteMittel->value(), mAnzahlAusbeute, DlgKalibrierung::methode());
 }
 
 void DlgAusruestung::on_tbVerdampfung_editingFinished()
@@ -447,9 +446,8 @@ void DlgAusruestung::on_tbVerdampfung_editingFinished()
 
 void DlgAusruestung::on_btnVerdampfungMittel_clicked()
 {
-    double prevValue = data(ModelAusruestung::ColVerdampfungsrate).toDouble();
-    if (prevValue != ui->tbVerdampfungMittel->value())
-        setData(ModelAusruestung::ColVerdampfungsrate, ui->tbVerdampfungMittel->value());
+    if (mAnzahlVerdampfung > 0)
+        DlgKalibrierung::uebernehmen(sourceRow(), Kalibrierung::Verdampfung, ui->tbVerdampfungMittel->value(), mAnzahlVerdampfung, DlgKalibrierung::methode());
 }
 
 void DlgAusruestung::on_sliderAusbeuteSude_valueChanged(int)

@@ -20,7 +20,7 @@ Verifiziert gegen `kleiner-brauhelfer/data/kb_daten.sqlite` (Template-DB, urspr�
 | Kategorien | `ModelKategorien` | Name ← Sud.Kategorie |
 | Global | – | `db_Version` |
 | Messwerte (ab 2010) | `ModelMesswerte` | SudID; Brauprotokoll, eine Zeile je Messung (Schritt, Groesse, Wert, Sollwert-Snapshot, Temperatur, Methode, Zeitstempel, Bemerkung); Codes ab ext-s12 als Enums in `ModelMesswerte` (Schritt 1–10, Maischschritt n = 100+n; Groesse Volumen/Extrakt/Temperatur/Masse/DauerAufheizen/DauerRast; Methode). Je Sud/Schritt/Groesse höchstens eine Zeile. Zuordnung zu Sud-Feldern in `modelmesswerte.cpp` (`zuordnungen`) |
-| AusruestungHistorie (ab 2010) | – (Modell ab ext-s14) | Anlage (Name); Kalibrierverlauf |
+| AusruestungHistorie (ab 2010) | `ModelAusruestungHistorie` (ab ext-s14) | Anlage (Name, folgt Umbenennen, wird mit der Anlage entfernt); Kalibrierverlauf: Parameter 1 Ausbeute, 2 Verdampfung, 3 Treberaufnahme (`Kalibrierung::Parameter`), Methode 0 manuell, 1 Median, 2 Mittelwert, 3 wiederhergestellt |
 
 - **Keine Foreign Keys.** Beziehungen rein logisch über `SudID` bzw. Namen (Text).
 - Gaben **kopieren** Stoffwerte beim Setzen des Namens (z. B. Malz Farbe/Potential/pH, Hopfen Alpha/Pellets) → Rezept bleibt stabil, auch wenn Rohstoff später geändert/gelöscht wird. `Model*Gaben::import(row)` legt fehlenden Rohstoff aus Gabe an.

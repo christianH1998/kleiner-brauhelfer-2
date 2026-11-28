@@ -43,6 +43,7 @@ Brauhelfer::Brauhelfer(const QString &databasePath, QObject *parent) :
     connect(mDb->modelKategorien, &SqlTableModel::modified, this, &Brauhelfer::modified);
     connect(mDb->modelWasseraufbereitung, &SqlTableModel::modified, this, &Brauhelfer::modified);
     connect(mDb->modelMesswerte, &SqlTableModel::modified, this, &Brauhelfer::modified);
+    connect(mDb->modelAusruestungHistorie, &SqlTableModel::modified, this, &Brauhelfer::modified);
 }
 
 Brauhelfer::~Brauhelfer()
@@ -289,6 +290,11 @@ ModelWasseraufbereitung *Brauhelfer::modelWasseraufbereitung() const
 ModelMesswerte *Brauhelfer::modelMesswerte() const
 {
     return mDb->modelMesswerte;
+}
+
+ModelAusruestungHistorie *Brauhelfer::modelAusruestungHistorie() const
+{
+    return mDb->modelAusruestungHistorie;
 }
 
 int Brauhelfer::sudKopieren(int sudId, const QString& name, bool teilen)

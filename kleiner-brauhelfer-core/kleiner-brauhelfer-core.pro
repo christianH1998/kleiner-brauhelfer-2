@@ -57,6 +57,8 @@ SOURCES += \
     modelwasser.cpp \
     modelwasseraufbereitung.cpp \
     modelmesswerte.cpp \
+    modelausruestunghistorie.cpp \
+    kalibrierung.cpp \
     modelweiterezutaten.cpp \
     modelweiterezutatengaben.cpp \
     proxymodel.cpp \
@@ -93,6 +95,8 @@ HEADERS += \
     modelwasser.h \
     modelwasseraufbereitung.h \
     modelmesswerte.h \
+    modelausruestunghistorie.h \
+    kalibrierung.h \
     modelweiterezutaten.h \
     modelweiterezutatengaben.h \
     proxymodel.h \

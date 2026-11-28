@@ -14,6 +14,7 @@
 //   --rundlauf-nachiso: Rundlauftest Modell "Bittere nach Kochende" (Whirlpool mit Abkuehlkurve, Exit 0 = OK).
 //   --rundlauf-protokoll: Rundlauftest Brauprotokoll (Messwerte schuetzen Ist-Felder, Entfernen exakt, Exit 0 = OK).
 //   --rundlauf-farbmalz: Rundlauftest Malz-Zugabe im Maischplan (Farbausbeute, Malzanteile, Entfernen exakt, Exit 0 = OK).
+//   --rundlauf-kalibrierung: Kalibrierung der Anlagen (Median/Mittel, Ausreisser, nur gemessen, Historie, Exit 0 = OK).
 //   --rundlauf-abfuellart: Rundlauftest Abfuellart (Zucker/Speise/Alkohol je Art, Rueckweg exakt, Exit 0 = OK).
 //   --migrate: aeltere Datenbank vorher aktualisieren (auf der Kopie; mit --save auf der Datei).
 
@@ -28,6 +29,7 @@
 #include <cmath>
 #include "brauhelfer.h"
 #include "biercalc.h"
+#include "kalibrierung.h"
 
 static QJsonValue toJson(const QVariant& v)
 {
@@ -1146,6 +1148,88 @@ static int rundlaufAbfuellart(Brauhelfer& bh, QTextStream& out)
     return fehler;
 }
 
+static int rundlaufKalibrierung(Brauhelfer& bh, QTextStream& out)
+{
+    int fehler = 0;
+    // Median-Grundfunktion
+    if (Kalibrierung::median({3.0, 1.0, 2.0}) != 2.0 || Kalibrierung::median({4.0, 1.0, 3.0, 2.0}) != 2.5 || Kalibrierung::median({}) != 0.0)
+    {
+        out << "FEHLER Median-Funktion\n";
+        ++fehler;
+    }
+    ModelAusruestung* anlagen = bh.modelAusruestung();
+    for (int a = 0; a < anlagen->rowCount(); ++a)
+    {
+        const QString anlage = anlagen->data(a, ModelAusruestung::ColName).toString();
+        for (Kalibrierung::Parameter par : {Kalibrierung::Ausbeute, Kalibrierung::Verdampfung, Kalibrierung::Treberaufnahme})
+        {
+            for (Kalibrierung::Methode m : {Kalibrierung::Median, Kalibrierung::Mittelwert})
+            {
+                for (bool nurGemessen : {false, true})
+                {
+                    for (int n : {1, 3, 999})
+                    {
+                        Kalibrierung::Ergebnis e = Kalibrierung::berechne(&bh, anlage, par, m, n, nurGemessen);
+                        QStringList p;
+                        QVector<double> verwendet;
+                        int altbestand = 0;
+                        for (const Kalibrierung::Eintrag& x : e.eintraege)
+                        {
+                            if (x.status == Kalibrierung::Verwendet)
+                            {
+                                verwendet.append(x.wert);
+                                if (!x.gemessen)
+                                    ++altbestand;
+                                if (nurGemessen && !x.gemessen)
+                                    p << QStringLiteral("ungemessener Sud verwendet");
+                            }
+                        }
+                        if (verwendet.size() != e.anzahl) p << QStringLiteral("Anzahl %1 statt %2").arg(e.anzahl).arg(verwendet.size());
+                        if (e.anzahl + e.ausreisser > n) p << QStringLiteral("mehr als N Sude");
+                        if (altbestand != e.altbestand) p << QStringLiteral("Altbestand falsch");
+                        double summe = 0.0;
+                        for (double w : verwendet) summe += w;
+                        const double mittel = verwendet.isEmpty() ? 0.0 : summe / verwendet.size();
+                        const double med = Kalibrierung::median(verwendet);
+                        if (!gleich(e.mittelwert, mittel)) p << QStringLiteral("Mittelwert %1 statt %2").arg(e.mittelwert).arg(mittel);
+                        if (!gleich(e.median, med)) p << QStringLiteral("Median %1 statt %2").arg(e.median).arg(med);
+                        if (!gleich(e.wert, m == Kalibrierung::Mittelwert ? mittel : med)) p << QStringLiteral("Ergebnis passt nicht zur Methode");
+                        double pmin, pmax;
+                        Kalibrierung::plausibel(par, pmin, pmax);
+                        for (double w : verwendet)
+                            if (w < pmin || w > pmax) p << QStringLiteral("Wert %1 ausserhalb Plausibilitaet").arg(w);
+                        if (!p.isEmpty())
+                        {
+                            out << "FEHLER " << anlage << " " << Kalibrierung::name(par) << " Methode " << m << " nurGemessen " << nurGemessen << " N " << n << ": " << p.join(QStringLiteral("; ")) << "\n";
+                            ++fehler;
+                        }
+                    }
+                }
+            }
+            Kalibrierung::Ergebnis e = Kalibrierung::berechne(&bh, anlage, par, Kalibrierung::Median, 999, false);
+            out << anlage << " " << Kalibrierung::name(par) << ": " << e.wert << " " << Kalibrierung::einheit(par)
+                << " (" << e.anzahl << " Sude, " << e.ausreisser << " Ausreisser, " << e.altbestand << " Altbestand)\n";
+        }
+    }
+
+    // Historie: Eintrag, Umbenennen der Anlage folgt, Entfernen der Anlage entfernt Eintraege
+    if (anlagen->rowCount() > 0)
+    {
+        ModelAusruestungHistorie* hist = bh.modelAusruestungHistorie();
+        const QVariant nameAlt = anlagen->data(0, ModelAusruestung::ColName);
+        const int r = hist->eintragen(nameAlt.toString(), Kalibrierung::Ausbeute, 60.0, 65.0, 4, Kalibrierung::Median);
+        if (r < 0) { out << "FEHLER Historie: Eintrag nicht angelegt\n"; ++fehler; }
+        anlagen->setData(0, ModelAusruestung::ColName, QStringLiteral("Kalibriertest"));
+        const QString nameNeu = anlagen->data(0, ModelAusruestung::ColName).toString();
+        if (r >= 0 && hist->data(r, ModelAusruestungHistorie::ColAnlage).toString() != nameNeu) { out << "FEHLER Historie folgt Umbenennen nicht\n"; ++fehler; }
+        anlagen->setData(0, ModelAusruestung::ColName, nameAlt);
+        if (r >= 0 && hist->data(r, ModelAusruestungHistorie::ColAnlage) != nameAlt) { out << "FEHLER Historie: Rueckbenennen\n"; ++fehler; }
+        if (r >= 0 && !gleich(hist->data(r, ModelAusruestungHistorie::ColWertNeu).toDouble(), 65.0)) { out << "FEHLER Historie: Wert\n"; ++fehler; }
+    }
+    out << (fehler == 0 ? "Kalibrierung: alle OK\n" : "Kalibrierung: FEHLER\n");
+    return fehler;
+}
+
 int main(int argc, char *argv[])
 {
     QCoreApplication app(argc, argv);
@@ -1251,6 +1335,16 @@ int main(int argc, char *argv[])
         {
             QTextStream out(stdout);
             int fehler = rundlaufFarbmalz(bh, out);
+            out.flush();
+            bh.discard();
+            bh.disconnectDatabase();
+            return fehler == 0 ? 0 : 3;
+        }
+
+        if (args.contains(QStringLiteral("--rundlauf-kalibrierung")) && !save)
+        {
+            QTextStream out(stdout);
+            int fehler = rundlaufKalibrierung(bh, out);
             out.flush();
             bh.discard();
             bh.disconnectDatabase();

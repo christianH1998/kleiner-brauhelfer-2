@@ -73,6 +73,7 @@ SOURCES += \
     dialogs/dlgimportexport.cpp \
     dialogs/dlgmaischplanmalz.cpp \
     dialogs/dlgmalzzugabe.cpp \
+    dialogs/dlgkalibrierung.cpp \
     dialogs/dlgphmalz.cpp \
     dialogs/dlgprintout.cpp \
     dialogs/dlgrestextrakt.cpp \
@@ -182,6 +183,7 @@ HEADERS += \
     dialogs/dlgimportexport.h \
     dialogs/dlgmaischplanmalz.h \
     dialogs/dlgmalzzugabe.h \
+    dialogs/dlgkalibrierung.h \
     dialogs/dlgphmalz.h \
     dialogs/dlgprintout.h \
     dialogs/dlgrestextrakt.h \

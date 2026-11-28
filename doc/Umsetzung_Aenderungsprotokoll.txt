@@ -892,3 +892,31 @@ Neu:
     templatetags.cpp. Flaschengröße und Süßkraft aus den Einstellungen des Reiters Abfüllen.
 Keine DB-Änderung, keine Änderung an Berechnungen.
 Tests: Regressionsvergleich ohne Abweichungen.
+
+==========================================================================================
+Stufe S14 (ext-s14): Kalibrierung der Brauanlage
+==========================================================================================
+Neu im Dialog Ausrüstung:
+  - Knopf "Kalibrieren…" bei Ausbeute/Verdampfung und bei der Treberaufnahme. Öffnet den
+    Dialog Kalibrieren: Liste der gebrauten Sude der Anlage mit Wert, Messwerten
+    (gemessen/Altbestand) und Status (verwendet, Ausreißer, ungültig, ignoriert, ohne
+    Messwerte, älter als die letzten N). Auswahl Kenngröße, Methode (Median oder
+    Mittelwert), Anzahl der letzten Sude, "nur Sude mit Messwerten".
+  - Gültig: Wert vorhanden, im Plausibilitätsbereich (Ausbeute 30–95 %, Verdampfung
+    0,1–50 L/h, Treberaufnahme 0,4–1,6 L/kg), Sud nicht "für Durchschnitt ignoriert".
+    Ausreißer: Abweichung vom Median größer als 3 × MAD (normiert), ab 3 Suden; werden
+    markiert und nicht mitgerechnet.
+  - Treberaufnahme aus den Messwerten im Brauprotokoll: (Hauptguss + Nachguss − Korrektur
+    Nachguss − Menge Kochbeginn) / Schüttung (gewogen, sonst Soll). Nur mit Messwerten.
+  - "In Anlage übernehmen" schreibt den Wert in die Anlage und vermerkt ihn in der
+    Historie (Datum, Kenngröße, alt, neu, Anzahl Sude, Methode). Historie als Liste im
+    Dialog; "Alten Wert wiederherstellen" setzt den Wert eines Eintrags zurück (eigener
+    Eintrag). Die Historie folgt dem Umbenennen der Anlage, beim Löschen wird sie entfernt.
+  - Die bisherigen Felder "Durchschnitt" für Ausbeute und Verdampfung rechnen jetzt mit
+    denselben Regeln und der im Dialog gewählten Methode (Standard: Median); die Knöpfe
+    zum Übernehmen tragen ebenfalls in die Historie ein.
+Keine DB-Änderung (Tabelle AusruestungHistorie besteht seit DB 2010).
+Tests: --rundlauf-kalibrierung neu (alle OK); Regressionsvergleich ohne Abweichungen;
+  Rundlauftests und Umkehrtest OK.
+Nächste Stufe S14b: Heizleistung je Anlage, Aufheizen zum Kochen im Protokoll,
+  Vergärungsgrad je Hefe (DB 2013).

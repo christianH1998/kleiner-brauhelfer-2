@@ -58,11 +58,14 @@ private slots:
 private:
     void keyPressEvent(QKeyEvent* event) Q_DECL_OVERRIDE;
     QVariant data(int col) const;
+    int sourceRow() const;
     bool setData(int col, const QVariant &value);
 
 private:
     Ui::DlgAusruestung *ui;
     int mRow;
+    int mAnzahlAusbeute = 0;
+    int mAnzahlVerdampfung = 0;
 };
 
 #endif // DLG_AUSRUESTUNG_H

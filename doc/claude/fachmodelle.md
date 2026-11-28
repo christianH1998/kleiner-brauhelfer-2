@@ -110,6 +110,9 @@ Prüfung durch den Anwender bei Projektabschluss. Spalte „Status“ zunächst 
 | P20 | Schlauchzeitpunkt ohne Schnellgärprobe | Endvergärung aus Vergärungsgrad der Hefe (`SREErwartet`); 1 °P Fehler ≈ 4,7 g/L CO2 | `TabAbfuellen` (Anzeige), Abfüllart 6 | eigene Ableitung, Hefewerte = Herstellerangaben | nicht verifiziert |
 | P21 | Zuckerausgleich beim Spunden | Zucker = (CO2_soll − Rest-CO2(T_Jungbier) − CO2 aus Restextrakt)/0,468, ohne Verdünnung | `ModelSud` `ZuckerAnteil` Art 6 | eigene Ableitung aus P13/P15/P19 | nicht verifiziert |
 | P22 | Zwangskarbonisierung | Druck = Gleichgewicht `p(CO2_soll, T_Jungbier)` | `BierCalc::spundungsdruck` | eigene Ableitung aus P15 | nicht verifiziert |
+| P23 | Plausibilitätsbereiche Kalibrierung | Ausbeute 30–95 %, Verdampfung 0,1–50 L/h, Treberaufnahme 0,4–1,6 L/kg | `Kalibrierung::plausibel` | Annahme (S14) | nicht verifiziert |
+| P24 | Ausreißer Kalibrierung | \|x − Median\| > 3 · 1,4826 · MAD, ab 3 Werten | `Kalibrierung::berechne` | übliche robuste Statistik, k = 3 Annahme | nicht verifiziert |
+| P25 | Treberaufnahme aus Messwerten | T = (HG + NG − Korrektur Nachguss − V_Kochbeginn(20 °C)) / Schüttung (Ist, sonst Soll) | `Kalibrierung::wertSud` | Umkehrung der Wasserrechnung `updateWasser` | nicht verifiziert |
 
 ## 7 Prüfszenarien (für spätere Tests)
 1. ρ(12) = 1,04838; SHA Q1-Beispiel = 69,44 % (mit 0,96) bzw. 72,34 % (kbh ohne Umrechnung).

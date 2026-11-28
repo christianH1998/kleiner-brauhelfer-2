@@ -93,6 +93,7 @@ bool ModelAusruestung::setDataExt(const QModelIndex &idx, const QVariant &value)
                 if (bh->modelSud()->data(idx2) == prevName)
                     bh->modelSud()->setData(idx2, name);
             }
+            bh->modelAusruestungHistorie()->anlageUmbenennen(prevName, name); // ext-s14
             return true;
         }
         return false;
@@ -213,11 +214,17 @@ bool ModelAusruestung::setDataExt(const QModelIndex &idx, const QVariant &value)
 bool ModelAusruestung::removeRows(int row, int count, const QModelIndex &parent)
 {
     QList<int> ids;
+    QVariantList namen;
     ids.reserve(count);
     for (int i = 0; i < count; ++i)
+    {
         ids.append(data(row + i, ColID).toInt());
+        namen.append(data(row + i, ColName));
+    }
     if (SqlTableModel::removeRows(row, count, parent))
     {
+        for (const QVariant &name : namen)
+            bh->modelAusruestungHistorie()->anlageEntfernen(name); // ext-s14
         for (int r = 0; r < bh->modelGeraete()->rowCount(); ++r)
         {
             if (ids.contains(bh->modelGeraete()->data(r, ModelGeraete::ColAusruestungAnlagenID).toInt()))

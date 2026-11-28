@@ -30,6 +30,7 @@ class ModelTags;
 class ModelKategorien;
 class ModelWasseraufbereitung;
 class ModelMesswerte;
+class ModelAusruestungHistorie;
 
 class Database
 {
@@ -79,6 +80,7 @@ private:
     ModelKategorien* modelKategorien;
     ModelWasseraufbereitung* modelWasseraufbereitung;
     ModelMesswerte* modelMesswerte;
+    ModelAusruestungHistorie* modelAusruestungHistorie;
     int mVersion;
     QSqlError mLastError;
     QList<SqlTableModel*> mModels;
