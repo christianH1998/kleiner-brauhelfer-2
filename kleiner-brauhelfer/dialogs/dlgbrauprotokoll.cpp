@@ -6,6 +6,7 @@
 #include <QPushButton>
 #include <QToolButton>
 #include "brauhelfer.h"
+#include "biercalc.h"
 #include "settings.h"
 #include "commands/undostack.h"
 #include "commands/setmesswertcommand.h"
@@ -294,16 +295,49 @@ QList<DlgBrauprotokoll::Eintrag> DlgBrauprotokoll::eintraege() const
     add(ModelMesswerte::SchrittKochbeginn, ModelMesswerte::GroesseTemperatur, pv,
         tr("Temperatur vor dem Aufheizen [%1]").arg(C), C, 1, HilfeKeine, QVariant(),
         tr("Temperatur der Pfannevollwürze, bevor sie zum Kochen aufgeheizt wird."), keinSoll);
+    // ext-s14b: Aufheizen zum Kochen ueber die kalibrierte Heizleistung der Anlage schaetzen;
+    // Start = Zeitpunkt der Messung "Temperatur vor dem Aufheizen"
+    QDateTime kochbeginnErwartet;
     {
         QString sollInfo;
-        QVariant s = aufheizSoll(ModelMesswerte::SchrittKochbeginn, 100.0, sollInfo);
+        QVariant s;
+        const double kW = bh->modelSud()->dataAnlage(mSud->row(), ModelAusruestung::ColHeizleistung).toDouble();
+        const QVariant tStart = mw->wert(sudId, ModelMesswerte::SchrittKochbeginn, ModelMesswerte::GroesseTemperatur);
+        if (kW > 0.0 && tStart.isValid())
+        {
+            const QVariant vIst = mw->wert(sudId, ModelMesswerte::SchrittKochbeginn, ModelMesswerte::GroesseVolumen);
+            const double v = vIst.isValid() ? vIst.toDouble() : mSud->getValue(ModelSud::ColMengeSollKochbeginn).toDouble();
+            s = qRound(BierCalc::aufheizdauerLeistung(v, 100.0 - tStart.toDouble(), kW));
+            sollInfo = tr("Geschätzt aus der Heizleistung der Anlage (%1 kW, kalibriert) und %2 L Würze von %3 auf 100 °C: "
+                          "Menge × 4,2 kJ/(kg·K) × ΔT / Leistung.").arg(zahl(kW, 1), zahl(v, 1), grad(tStart.toDouble()));
+        }
+        else
+        {
+            s = aufheizSoll(ModelMesswerte::SchrittKochbeginn, 100.0, sollInfo);
+            if (kW <= 0.0)
+                sollInfo += QStringLiteral(" ") + tr("Genauer mit kalibrierter Heizleistung der Anlage (Ausrüstung, „Kalibrieren…“ bei Heizleistung).");
+        }
+        const int rStart = mw->zeile(sudId, ModelMesswerte::SchrittKochbeginn, ModelMesswerte::GroesseTemperatur);
+        if (rStart >= 0 && s.isValid())
+        {
+            const QDateTime start = mw->data(rStart, ModelMesswerte::ColZeitstempel).toDateTime();
+            const QVariant ist = mw->wert(sudId, ModelMesswerte::SchrittKochen, ModelMesswerte::GroesseDauerAufheizen);
+            if (start.isValid())
+                kochbeginnErwartet = start.addSecs(60 * (ist.isValid() ? ist.toInt() : s.toInt()));
+        }
         add(ModelMesswerte::SchrittKochen, ModelMesswerte::GroesseDauerAufheizen, tr("Kochen"),
             tr("Aufheizdauer bis zum Kochen [%1]").arg(min), min, 0, HilfeKeine, s,
-            tr("Zeit vom Beginn des Aufheizens der Pfannevollwürze bis sie sprudelnd kocht."), sollInfo);
+            tr("Zeit vom Beginn des Aufheizens der Pfannevollwürze bis sie sprudelnd kocht. Die Temperatur vor dem Aufheizen beim "
+               "Einschalten des Brenners eintragen: Ihr Erfassungszeitpunkt gilt als Start, daraus folgt die erwartete Uhrzeit."), sollInfo);
+        if (kochbeginnErwartet.isValid())
+            liste.last().sollZusatz = tr("kocht ≈ %1").arg(QLocale().toString(kochbeginnErwartet.time(), QLocale::ShortFormat));
     }
     add(ModelMesswerte::SchrittKochen, ModelMesswerte::GroesseDauer, tr("Kochen"),
         tr("Kochdauer [%1]").arg(min), min, 0, HilfeKeine, soll(ModelMesswerte::SchrittKochen, ModelMesswerte::GroesseDauer),
         tr("Zeit vom Kochbeginn bis zum Ende des Kochens."), tr("Kochdauer laut Rezept."));
+    if (kochbeginnErwartet.isValid())
+        liste.last().sollZusatz = tr("Ende ≈ %1").arg(QLocale().toString(
+            kochbeginnErwartet.addSecs(60 * soll(ModelMesswerte::SchrittKochen, ModelMesswerte::GroesseDauer).toInt()).time(), QLocale::ShortFormat));
     add(ModelMesswerte::SchrittVorHopfenseihen, ModelMesswerte::GroesseVolumen, tr("Kochende, vor dem Hopfenseihen"),
         tr("Würzemenge [%1]").arg(L), L, 1, HilfeVolumenSudpfanne, soll(ModelMesswerte::SchrittVorHopfenseihen, ModelMesswerte::GroesseVolumen),
         tr("Würze in der Sudpfanne am Kochende, noch mit Hopfen."),
@@ -486,7 +520,8 @@ void DlgBrauprotokoll::werteSetzen()
         const int r = messwertZeile(i);
         const QVariant ist = messwert(i);
         const bool hatSoll = e.soll.isValid() && !e.soll.isNull();
-        ui->table->item(i, SpSoll)->setText(hatSoll ? zahl(e.soll.toDouble(), e.dezimalen) : QStringLiteral("–"));
+        ui->table->item(i, SpSoll)->setText((hatSoll ? zahl(e.soll.toDouble(), e.dezimalen) : QStringLiteral("–"))
+                                            + (e.sollZusatz.isEmpty() ? QString() : QStringLiteral("  (") + e.sollZusatz + QStringLiteral(")")));
         QString abw;
         if (ist.isValid() && hatSoll)
         {

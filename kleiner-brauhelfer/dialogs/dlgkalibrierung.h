@@ -18,7 +18,8 @@ class DlgKalibrierung : public QDialog
     Q_OBJECT
 
 public:
-    explicit DlgKalibrierung(int anlageRow, Kalibrierung::Parameter parameter, QWidget *parent = nullptr);
+    // row = Zeile in ModelAusruestung, bei HefeVergaerungsgrad Zeile in ModelHefe
+    explicit DlgKalibrierung(int row, Kalibrierung::Parameter parameter, QWidget *parent = nullptr);
     ~DlgKalibrierung();
 
     // Einstellungen, die auch DlgAusruestung fuer die Schnellanzeige nutzt
@@ -41,6 +42,7 @@ private:
 
 private:
     int mAnlageRow;
+    bool mHefe;
     QString mAnlage;
     QComboBox* cbParameter;
     QComboBox* cbMethode;

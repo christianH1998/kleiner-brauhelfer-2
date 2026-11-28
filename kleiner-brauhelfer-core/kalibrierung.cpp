@@ -3,6 +3,8 @@
 #include "modelsud.h"
 #include "modelmesswerte.h"
 #include "modelausruestung.h"
+#include "modelhefegaben.h"
+#include "biercalc.h"
 #include <QObject>
 #include <QLocale>
 #include <algorithm>
@@ -25,6 +27,8 @@ void Kalibrierung::plausibel(Parameter parameter, double &min, double &max)
     case Ausbeute: min = 30.0; max = 95.0; break;
     case Verdampfung: min = 0.1; max = 50.0; break;
     case Treberaufnahme: min = 0.4; max = 1.6; break;
+    case Heizleistung: min = 0.5; max = 30.0; break;
+    case HefeVergaerungsgrad: min = 40.0; max = 100.0; break;
     }
 }
 
@@ -35,6 +39,8 @@ QString Kalibrierung::name(Parameter parameter)
     case Ausbeute: return QObject::tr("Effektive Ausbeute");
     case Verdampfung: return QObject::tr("Verdampfungsrate");
     case Treberaufnahme: return QObject::tr("Treberaufnahme");
+    case Heizleistung: return QObject::tr("Heizleistung");
+    case HefeVergaerungsgrad: return QObject::tr("Vergärungsgrad");
     }
     return QString();
 }
@@ -46,13 +52,32 @@ QString Kalibrierung::einheit(Parameter parameter)
     case Ausbeute: return QStringLiteral("%");
     case Verdampfung: return QStringLiteral("L/h");
     case Treberaufnahme: return QStringLiteral("L/kg");
+    case Heizleistung: return QStringLiteral("kW");
+    case HefeVergaerungsgrad: return QStringLiteral("%");
     }
     return QString();
 }
 
 int Kalibrierung::dezimalstellen(Parameter parameter)
 {
-    return parameter == Treberaufnahme ? 2 : 1;
+    return parameter == Treberaufnahme ? 2 : (parameter == HefeVergaerungsgrad ? 0 : 1);
+}
+
+QString Kalibrierung::einzigeHefe(const Brauhelfer* bh, const QVariant &sudId)
+{
+    ModelHefegaben* model = bh->modelHefegaben();
+    QString name;
+    for (int row = 0; row < model->rowCount(); ++row)
+    {
+        if (model->data(row, ModelHefegaben::ColSudID) != sudId || model->data(row, ModelHefegaben::ColDeleted).toBool())
+            continue;
+        const QString n = model->data(row, ModelHefegaben::ColName).toString();
+        if (name.isEmpty())
+            name = n;
+        else if (n != name)
+            return QString();
+    }
+    return name;
 }
 
 bool Kalibrierung::wertSud(const Brauhelfer* bh, int row, Parameter parameter, double &wert, bool &gemessen, bool &schuettungGemessen)
@@ -92,6 +117,28 @@ bool Kalibrierung::wertSud(const Brauhelfer* bh, int row, Parameter parameter, d
         wert = (hg.toDouble() + ng.toDouble() - korrektur - ms->data(row, ModelSud::ColWuerzemengeKochbeginn).toDouble()) / schuettung;
         return std::isfinite(wert);
     }
+    case Heizleistung:
+    {
+        // Aufheizen zum Kochen: Temperatur vor dem Aufheizen und gemessene Aufheizdauer bis 100 °C;
+        // Menge = Wuerzemenge Kochbeginn (Messwert bzw. Braudaten)
+        const QVariant t = mw->wert(id, ModelMesswerte::SchrittKochbeginn, ModelMesswerte::GroesseTemperatur);
+        const QVariant dauer = mw->wert(id, ModelMesswerte::SchrittKochen, ModelMesswerte::GroesseDauerAufheizen);
+        if (!t.isValid() || !dauer.isValid())
+            return false;
+        gemessen = true;
+        wert = BierCalc::heizleistung(ms->data(row, ModelSud::ColWuerzemengeKochbeginn).toDouble(), 100.0 - t.toDouble(), dauer.toDouble());
+        return wert > 0.0;
+    }
+    case HefeVergaerungsgrad:
+    {
+        // scheinbarer Vergaerungsgrad; Endvergaerung zuverlaessig nur mit Schnellgaerprobe
+        if (static_cast<Brauhelfer::SudStatus>(ms->data(row, ModelSud::ColStatus).toInt()) < Brauhelfer::SudStatus::Abgefuellt
+            && !ms->data(row, ModelSud::ColSchnellgaerprobeAktiv).toBool())
+            return false;
+        gemessen = ms->data(row, ModelSud::ColSchnellgaerprobeAktiv).toBool();
+        wert = ms->data(row, ModelSud::ColsEVG).toDouble();
+        return wert > 0.0;
+    }
     }
     return false;
 }
@@ -111,7 +158,8 @@ Kalibrierung::Ergebnis Kalibrierung::berechne(const Brauhelfer* bh, const QStrin
     {
         if (ms->data(row, ModelSud::ColDeleted).toBool())
             continue;
-        if (ms->data(row, ModelSud::ColAnlage).toString() != anlage)
+        if (parameter == HefeVergaerungsgrad ? einzigeHefe(bh, ms->data(row, ModelSud::ColID)) != anlage
+                                             : ms->data(row, ModelSud::ColAnlage).toString() != anlage)
             continue;
         if (static_cast<Brauhelfer::SudStatus>(ms->data(row, ModelSud::ColStatus).toInt()) == Brauhelfer::SudStatus::Rezept)
             continue;
@@ -130,7 +178,7 @@ Kalibrierung::Ergebnis Kalibrierung::berechne(const Brauhelfer* bh, const QStrin
         e.sudname = ms->data(row, ModelSud::ColSudname).toString();
         e.braudatum = ms->data(row, ModelSud::ColBraudatum).toDate();
         const bool ok = wertSud(bh, row, parameter, e.wert, e.gemessen, e.schuettungGemessen);
-        if (ms->data(row, ModelSud::ColAusbeuteIgnorieren).toBool())
+        if (ms->data(row, ModelSud::ColAusbeuteIgnorieren).toBool() && parameter != HefeVergaerungsgrad)
         {
             e.status = Ignoriert;
             e.grund = QObject::tr("für Durchschnitt ignoriert");
@@ -138,7 +186,14 @@ Kalibrierung::Ergebnis Kalibrierung::berechne(const Brauhelfer* bh, const QStrin
         else if (!ok)
         {
             e.status = Ungueltig;
-            e.grund = parameter == Treberaufnahme ? QObject::tr("Messwerte Hauptguss, Nachguss oder Kochbeginn fehlen") : QObject::tr("kein Wert");
+            if (parameter == Treberaufnahme)
+                e.grund = QObject::tr("Messwerte Hauptguss, Nachguss oder Kochbeginn fehlen");
+            else if (parameter == Heizleistung)
+                e.grund = QObject::tr("Messwerte Temperatur vor dem Aufheizen oder Aufheizdauer fehlen");
+            else if (parameter == HefeVergaerungsgrad)
+                e.grund = QObject::tr("noch nicht abgefüllt, keine Schnellgärprobe");
+            else
+                e.grund = QObject::tr("kein Wert");
         }
         else if (e.wert < pmin || e.wert > pmax)
         {
@@ -148,7 +203,7 @@ Kalibrierung::Ergebnis Kalibrierung::berechne(const Brauhelfer* bh, const QStrin
         else if (nurGemessen && !e.gemessen)
         {
             e.status = OhneMesswerte;
-            e.grund = QObject::tr("ohne Messwerte (Altbestand)");
+            e.grund = parameter == HefeVergaerungsgrad ? QObject::tr("ohne Schnellgärprobe") : QObject::tr("ohne Messwerte (Altbestand)");
         }
         else
         {

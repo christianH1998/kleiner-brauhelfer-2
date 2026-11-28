@@ -450,6 +450,24 @@ public:
      * @return Farbwert im RGB Raum
      */
     Q_INVOKABLE static unsigned int ebcToColor(double ebc);
+
+    /**
+     * @brief Aufheizdauer aus effektiver Heizleistung (ext-s14b)
+     * @param V Fluessigkeitsmenge [L] (~ kg Wasser)
+     * @param dT Temperaturdifferenz [K]
+     * @param kW effektive Heizleistung (inkl. Verluste) [kW]
+     * @return Dauer [min]; Waermekapazitaet Wasser cWasser (4,2 kJ/(kg*K))
+     */
+    Q_INVOKABLE static double aufheizdauerLeistung(double V, double dT, double kW);
+
+    /**
+     * @brief Effektive Heizleistung aus einer gemessenen Aufheizzeit (ext-s14b)
+     * @param V Fluessigkeitsmenge [L]
+     * @param dT Temperaturdifferenz [K]
+     * @param minuten gemessene Dauer [min]
+     * @return Leistung [kW]
+     */
+    Q_INVOKABLE static double heizleistung(double V, double dT, double minuten);
 };
 
 #endif // BIERCALC_H

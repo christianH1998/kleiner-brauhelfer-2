@@ -42,7 +42,10 @@ public:
     int eintragen(const QString &anlage, int parameter, const QVariant &wertAlt, const QVariant &wertNeu,
                   int anzahlSude, int methode, const QString &bemerkung = QString());
     // Name der Anlage in allen Eintraegen aendern bzw. Eintraege einer Anlage entfernen
-    void anlageUmbenennen(const QVariant &alt, const QVariant &neu);
+    // Parameter Hefe-Vergaerungsgrad (5) bezieht sich auf eine Hefe, alle anderen auf eine Anlage
+    static bool istHefeParameter(int parameter);
+    void umbenennen(const QVariant &alt, const QVariant &neu, bool hefe);
+    void anlageUmbenennen(const QVariant &alt, const QVariant &neu) { umbenennen(alt, neu, false); }
     void anlageEntfernen(const QVariant &anlage);
 
 private:

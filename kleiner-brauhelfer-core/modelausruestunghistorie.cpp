@@ -45,16 +45,21 @@ int ModelAusruestungHistorie::eintragen(const QString &anlage, int parameter, co
     return append(values);
 }
 
-void ModelAusruestungHistorie::anlageUmbenennen(const QVariant &alt, const QVariant &neu)
+bool ModelAusruestungHistorie::istHefeParameter(int parameter)
+{
+    return parameter == 5;
+}
+
+void ModelAusruestungHistorie::umbenennen(const QVariant &alt, const QVariant &neu, bool hefe)
 {
     for (int row = 0; row < rowCount(); ++row)
-        if (data(row, ColAnlage) == alt)
+        if (data(row, ColAnlage) == alt && istHefeParameter(data(row, ColParameter).toInt()) == hefe)
             setData(row, ColAnlage, neu);
 }
 
 void ModelAusruestungHistorie::anlageEntfernen(const QVariant &anlage)
 {
     for (int row = rowCount() - 1; row >= 0; --row)
-        if (data(row, ColAnlage) == anlage && !data(row, ColDeleted).toBool())
+        if (data(row, ColAnlage) == anlage && !data(row, ColDeleted).toBool() && !istHefeParameter(data(row, ColParameter).toInt()))
             removeRows(row);
 }

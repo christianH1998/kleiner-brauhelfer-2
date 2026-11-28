@@ -65,6 +65,7 @@ private:
     Ui::DlgAusruestung *ui;
     int mRow;
     int mAnzahlAusbeute = 0;
+    class QDoubleSpinBox* mTbHeizleistung = nullptr;
     int mAnzahlVerdampfung = 0;
 };
 

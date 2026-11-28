@@ -21,6 +21,9 @@
 #include "model/spinboxdelegate.h"
 #include "model/phmalzdelegate.h"
 #include "dialogs/dlgrohstoffvorlage.h"
+#include "dialogs/dlgkalibrierung.h"
+#include <QPushButton>
+#include <QBoxLayout>
 
 extern Brauhelfer* bh;
 extern Settings* gSettings;
@@ -52,6 +55,28 @@ DlgRohstoffe::DlgRohstoffe(QWidget *parent) :
     ui->tabHopfen->setProperty("tabColor", gSettings->colorHopfen);
     ui->tabHefe->setProperty("tabColor", gSettings->colorHefe);
     ui->tabZusaetze->setProperty("tabColor", gSettings->colorZusatz);
+
+    // ext-s14b: Vergaerungsgrad der gewaehlten Hefe aus eigenen Suden ermitteln
+    if (QBoxLayout* layoutHefe = qobject_cast<QBoxLayout*>(ui->tabHefe->layout()))
+    {
+        QPushButton* btn = new QPushButton(tr("Vergärungsgrad aus eigenen Suden…"), ui->tabHefe);
+        btn->setToolTip(tr("Vergärungsgrad der gewählten Hefe aus den abgefüllten Suden ermitteln (Median/Mittel, Ausreißer, Historie) und als eigenen Wert übernehmen"));
+        connect(btn, &QPushButton::clicked, this, [this]() {
+            QModelIndexList sel = ui->tableHefe->selectionModel()->selectedRows();
+            if (sel.isEmpty())
+            {
+                QMessageBox::information(this, tr("Vergärungsgrad"), tr("Bitte zuerst eine Hefe auswählen."));
+                return;
+            }
+            ProxyModel* model = static_cast<ProxyModel*>(ui->tableHefe->model());
+            DlgKalibrierung dlg(model->mapRowToSource(sel.first().row()), Kalibrierung::HefeVergaerungsgrad, this);
+            dlg.exec();
+        });
+        QHBoxLayout* zeile = new QHBoxLayout();
+        zeile->addStretch();
+        zeile->addWidget(btn);
+        layoutHefe->addLayout(zeile);
+    }
 
     ProxyModelRohstoff *proxyModel;
     TableView *table;
@@ -210,6 +235,7 @@ void DlgRohstoffe::build()
     table->appendCol({ModelHefe::ColWuerzemenge, true, true, 100, new DoubleSpinBoxDelegate(1, 0, std::numeric_limits<double>::max(), 1, false, table)});
     table->appendCol({ModelHefe::ColSedimentation, true, true, 100, new TextDelegate(false, Qt::AlignCenter, table)});
     table->appendCol({ModelHefe::ColEVG, true, true, 100, new TextDelegate(false, Qt::AlignCenter, table)});
+    table->appendCol({ModelHefe::ColVergaerungsgradEigen, true, true, 100, new DoubleSpinBoxDelegate(0, 0.0, 100.0, 1.0, false, table)});
     table->appendCol({ModelHefe::ColTemperatur, true, true, 100, new TextDelegate(false, Qt::AlignCenter, table)});
     table->appendCol({ModelHefe::ColBemerkung, true, true, 200, new TextDelegate(table)});
     table->appendCol({ModelHefe::ColEigenschaften, true, true, 200, new TextDelegate(table)});

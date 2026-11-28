@@ -30,6 +30,8 @@ public:
         ColEingelagert,
         ColMindesthaltbar,
         ColLink,
+        // DB-Version 2013 (ext-s14b)
+        ColVergaerungsgradEigen,
         // virtual
         ColDeleted,
         ColInGebrauch,

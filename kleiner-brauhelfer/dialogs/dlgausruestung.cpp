@@ -94,7 +94,31 @@ DlgAusruestung::DlgAusruestung(QWidget *parent) :
     if (QGridLayout* grid = qobject_cast<QGridLayout*>(ui->groupBox_17->layout()))
         grid->addWidget(knopf(Kalibrierung::Ausbeute, tr("Kalibrieren…")), 8, 0, 1, 5, Qt::AlignRight);
     if (QGridLayout* grid = qobject_cast<QGridLayout*>(ui->groupBox_20->layout()))
+    {
         grid->addWidget(knopf(Kalibrierung::Treberaufnahme, tr("Kalibrieren…")), 4, 4);
+        // ext-s14b: effektive Heizleistung beim Aufheizen zum Kochen (Zeitschaetzung im Brauprotokoll)
+        QLabel* lbl = new QLabel(tr("Heizleistung (effektiv)"), this);
+        const QString tip = tr("Effektive Heizleistung der Anlage beim Aufheizen der Würze zum Kochen, inklusive Wärmeverluste. "
+                               "Daraus schätzt das Brauprotokoll, wann die Würze kocht: Dauer = Menge × 4,2 kJ/(kg·K) × (100 °C − Starttemperatur) / Leistung. "
+                               "Kalibrierbar aus den gemessenen Aufheizzeiten im Brauprotokoll. 0 = nicht kalibriert (dann gilt der Richtwert Aufheizrate).");
+        lbl->setToolTip(tip);
+        mTbHeizleistung = new QDoubleSpinBox(this);
+        mTbHeizleistung->setRange(0.0, 100.0);
+        mTbHeizleistung->setDecimals(1);
+        mTbHeizleistung->setSingleStep(0.1);
+        mTbHeizleistung->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+        mTbHeizleistung->setSpecialValueText(tr("nicht kalibriert"));
+        mTbHeizleistung->setToolTip(tip);
+        connect(mTbHeizleistung, &QDoubleSpinBox::editingFinished, this, [this]() {
+            const double v = mTbHeizleistung->value();
+            setData(ModelAusruestung::ColHeizleistung, v > 0.0 ? QVariant(v) : QVariant());
+        });
+        const int r = grid->rowCount();
+        grid->addWidget(lbl, r, 0);
+        grid->addWidget(mTbHeizleistung, r, 2);
+        grid->addWidget(new QLabel(QStringLiteral("kW"), this), r, 3);
+        grid->addWidget(knopf(Kalibrierung::Heizleistung, tr("Kalibrieren…")), r, 4);
+    }
 
     modulesChanged(Settings::ModuleAlle);
     connect(gSettings, &Settings::modulesChanged, this, &DlgAusruestung::modulesChanged);
@@ -314,6 +338,8 @@ bool DlgAusruestung::setData(int col, const QVariant &value)
 
 void DlgAusruestung::updateValues()
 {
+    if (mTbHeizleistung && !mTbHeizleistung->hasFocus())
+        mTbHeizleistung->setValue(data(ModelAusruestung::ColHeizleistung).toDouble());
     Brauhelfer::AnlageTyp typ = static_cast<Brauhelfer::AnlageTyp>(data(ModelAusruestung::ColTyp).toInt());
     if (!ui->tbName->hasFocus())
         ui->tbName->setText(data(ModelAusruestung::ColName).toString());

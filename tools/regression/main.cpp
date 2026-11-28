@@ -1157,11 +1157,26 @@ static int rundlaufKalibrierung(Brauhelfer& bh, QTextStream& out)
         out << "FEHLER Median-Funktion\n";
         ++fehler;
     }
-    ModelAusruestung* anlagen = bh.modelAusruestung();
-    for (int a = 0; a < anlagen->rowCount(); ++a)
+    // Heizleistung <-> Aufheizdauer (ext-s14b) exakt umkehrbar
     {
-        const QString anlage = anlagen->data(a, ModelAusruestung::ColName).toString();
-        for (Kalibrierung::Parameter par : {Kalibrierung::Ausbeute, Kalibrierung::Verdampfung, Kalibrierung::Treberaufnahme})
+        const double kW = BierCalc::heizleistung(25.0, 30.0, 42.0);
+        if (!gleich(BierCalc::aufheizdauerLeistung(25.0, 30.0, kW), 42.0) || !gleich(kW, 25.0 * BierCalc::cWasser * 30.0 / (42.0 * 60.0)))
+        {
+            out << "FEHLER Heizleistung/Aufheizdauer\n";
+            ++fehler;
+        }
+    }
+    ModelAusruestung* anlagen = bh.modelAusruestung();
+    QList<QPair<QString, Kalibrierung::Parameter>> ziele;
+    for (int a = 0; a < anlagen->rowCount(); ++a)
+        for (Kalibrierung::Parameter par : {Kalibrierung::Ausbeute, Kalibrierung::Verdampfung, Kalibrierung::Treberaufnahme, Kalibrierung::Heizleistung})
+            ziele.append({anlagen->data(a, ModelAusruestung::ColName).toString(), par});
+    for (int h = 0; h < bh.modelHefe()->rowCount(); ++h)
+        ziele.append({bh.modelHefe()->data(h, ModelHefe::ColName).toString(), Kalibrierung::HefeVergaerungsgrad});
+    for (const auto& ziel : ziele)
+    {
+        const QString anlage = ziel.first;
+        const Kalibrierung::Parameter par = ziel.second;
         {
             for (Kalibrierung::Methode m : {Kalibrierung::Median, Kalibrierung::Mittelwert})
             {
@@ -1207,6 +1222,8 @@ static int rundlaufKalibrierung(Brauhelfer& bh, QTextStream& out)
                 }
             }
             Kalibrierung::Ergebnis e = Kalibrierung::berechne(&bh, anlage, par, Kalibrierung::Median, 999, false);
+            if (par == Kalibrierung::HefeVergaerungsgrad && e.eintraege.isEmpty())
+                continue;
             out << anlage << " " << Kalibrierung::name(par) << ": " << e.wert << " " << Kalibrierung::einheit(par)
                 << " (" << e.anzahl << " Sude, " << e.ausreisser << " Ausreisser, " << e.altbestand << " Altbestand)\n";
         }
@@ -1225,6 +1242,11 @@ static int rundlaufKalibrierung(Brauhelfer& bh, QTextStream& out)
         anlagen->setData(0, ModelAusruestung::ColName, nameAlt);
         if (r >= 0 && hist->data(r, ModelAusruestungHistorie::ColAnlage) != nameAlt) { out << "FEHLER Historie: Rueckbenennen\n"; ++fehler; }
         if (r >= 0 && !gleich(hist->data(r, ModelAusruestungHistorie::ColWertNeu).toDouble(), 65.0)) { out << "FEHLER Historie: Wert\n"; ++fehler; }
+        // Hefe-Eintrag gleichen Namens folgt dem Umbenennen der Anlage nicht
+        const int rh = hist->eintragen(nameAlt.toString(), Kalibrierung::HefeVergaerungsgrad, 70.0, 75.0, 2, Kalibrierung::Median);
+        anlagen->setData(0, ModelAusruestung::ColName, QStringLiteral("Kalibriertest2"));
+        if (rh >= 0 && hist->data(rh, ModelAusruestungHistorie::ColAnlage) != nameAlt) { out << "FEHLER Historie: Hefe-Eintrag mit Anlage umbenannt\n"; ++fehler; }
+        anlagen->setData(0, ModelAusruestung::ColName, nameAlt);
     }
     out << (fehler == 0 ? "Kalibrierung: alle OK\n" : "Kalibrierung: FEHLER\n");
     return fehler;

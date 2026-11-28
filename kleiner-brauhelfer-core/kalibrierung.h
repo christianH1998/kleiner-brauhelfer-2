@@ -23,7 +23,9 @@ public:
     {
         Ausbeute = 1,       // effektive Ausbeute (Anstellwuerze) in %
         Verdampfung = 2,    // Verdampfungsrate in L/h
-        Treberaufnahme = 3  // L/kg Schuettung
+        Treberaufnahme = 3, // L/kg Schuettung
+        Heizleistung = 4,   // effektive Heizleistung beim Aufheizen zum Kochen in kW (ext-s14b)
+        HefeVergaerungsgrad = 5 // scheinbarer Vergaerungsgrad je Hefe in % (ext-s14b; "Anlage" = Hefename)
     };
 
     // Kodierung wie Spalte AusruestungHistorie.Methode
@@ -73,6 +75,7 @@ public:
 
     static constexpr double AusreisserK = 3.0;
 
+    // anlage = Name der Anlage, bei HefeVergaerungsgrad Name der Hefe (Sude mit genau dieser einen Hefe)
     static Ergebnis berechne(const Brauhelfer* bh, const QString &anlage, Parameter parameter, Methode methode,
                              int anzahlSude, bool nurGemessen);
     // Wert eines Suds; gemessen = Pflichtmessungen vorhanden; false wenn nicht bestimmbar
@@ -82,6 +85,8 @@ public:
     static QString einheit(Parameter parameter);
     static int dezimalstellen(Parameter parameter);
     static double median(QVector<double> werte);
+    // Name der einzigen Hefe eines Suds (leer bei keiner oder mehreren verschiedenen Hefen)
+    static QString einzigeHefe(const Brauhelfer* bh, const QVariant &sudId);
 };
 
 #endif // KALIBRIERUNG_H

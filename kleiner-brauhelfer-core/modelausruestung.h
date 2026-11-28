@@ -34,6 +34,8 @@ public:
         ColTreberaufnahme,
         // DB-Version 2011 (ext-s11)
         ColWhirlpoolFaktor,
+        // DB-Version 2013 (ext-s14b)
+        ColHeizleistung,
         // virtual
         ColDeleted,
         ColMaischebottich_Volumen,

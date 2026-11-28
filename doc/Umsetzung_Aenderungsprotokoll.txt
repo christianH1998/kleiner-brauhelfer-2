@@ -920,3 +920,35 @@ Tests: --rundlauf-kalibrierung neu (alle OK); Regressionsvergleich ohne Abweichu
   Rundlauftests und Umkehrtest OK.
 Nächste Stufe S14b: Heizleistung je Anlage, Aufheizen zum Kochen im Protokoll,
   Vergärungsgrad je Hefe (DB 2013).
+
+==========================================================================================
+Stufe S14b (ext-s14b): Heizleistung der Anlage und Vergärungsgrad je Hefe, Datenbank 2013
+==========================================================================================
+Datenbank 2013 (Migration beim Öffnen, keine Daten gehen verloren; das Original-Programm
+öffnet diese DB nicht):
+  - Ausruestung.Heizleistung (kW, leer = nicht kalibriert)
+  - Hefe.VergaerungsgradEigen (%, leer = keiner)
+Heizleistung (Dialog Ausrüstung, Gruppe mit Treberaufnahme):
+  - Feld "Heizleistung (effektiv)" in kW mit "Kalibrieren…". Die 1 K/min bleiben der
+    Richtwert/Zielwert für den Maischplan; die Heizleistung dient nur der Zeitschätzung.
+  - Kalibrierung aus dem Brauprotokoll: Temperatur vor dem Aufheizen und gemessene
+    Aufheizdauer bis zum Kochen, Menge = Würzemenge Kochbeginn:
+    Leistung = Menge × 4,2 kJ/(kg·K) × (100 °C − Starttemperatur) / Dauer.
+    Gleiche Regeln wie S14 (Median/Mittel, Ausreißer, Historie).
+Brauprotokoll, Schritt Kochen:
+  - Sollwert "Aufheizdauer bis zum Kochen" aus der Heizleistung der Anlage (sonst wie
+    bisher aus dem Richtwert Aufheizrate, mit Hinweis).
+  - Die Temperatur vor dem Aufheizen beim Einschalten des Brenners eintragen: Ihr
+    Erfassungszeitpunkt gilt als Start. Hinter dem Sollwert steht dann "kocht ≈ hh:mm",
+    bei der Kochdauer "Ende ≈ hh:mm". Mit gemessener Aufheizdauer wird damit gerechnet.
+Vergärungsgrad je Hefe:
+  - Rohstoffe → Hefe: neue Spalte "Vergärungsgrad eigene Sude (%)" und Knopf
+    "Vergärungsgrad aus eigenen Suden…" für die gewählte Hefe. Ausgewertet werden
+    abgefüllte Sude (oder mit Schnellgärprobe), die nur mit dieser Hefe vergoren wurden;
+    als gemessen zählt ein Sud mit Schnellgärprobe (abschaltbar "nur Sude mit
+    Schnellgärprobe"). Übernahme mit Historie.
+  - Rezept: Bei der Hefeauswahl wird der eigene Wert vor der Herstellerangabe vorgeschlagen.
+Prüfliste fachmodelle.md §8: P26 (Heizleistung/Aufheizdauer), P27 (Vergärungsgrad je Hefe).
+Tests: --rundlauf-kalibrierung erweitert (alle OK); Regressionsvergleich: einzige Abweichung
+  = zweite Anlage "Neue Brauanlage", die beim Anwendertest S14 in der Testdatenbank
+  gespeichert wurde; Rundlauftests und Umkehrtest OK.

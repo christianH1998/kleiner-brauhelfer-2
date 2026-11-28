@@ -1582,6 +1582,17 @@ void TabRezept::on_btnNeueHefeGabe_clicked()
 
 void TabRezept::vergaerungsgradUebernehmen(const QString& hefe)
 {
+    // ext-s14b: in eigenen Suden ermittelter Vergaerungsgrad hat Vorrang vor der Herstellerangabe
+    const double eigen = mSud->bh()->modelHefe()->getValueFromSameRow(ModelHefe::ColName, hefe, ModelHefe::ColVergaerungsgradEigen).toDouble();
+    if (eigen > 0.0)
+    {
+        const int evg = qRound(eigen);
+        if (QMessageBox::question(this, tr("Vergärungsgrad übernehmen?"),
+                                  tr("Soll der in eigenen Suden ermittelte Vergärungsgrad der Hefe (%1%) übernommen werden?").arg(evg),
+                                  QMessageBox::Yes | QMessageBox::No) == QMessageBox::Yes)
+            gUndoStack->push(new SetModelDataCommand(mSud->bh()->modelSud(), mSud->row(), ModelSud::ColVergaerungsgrad, evg));
+        return;
+    }
     QString str = mSud->bh()->modelHefe()->getValueFromSameRow(ModelHefe::ColName, hefe, ModelHefe::ColEVG).toString();
     static QRegularExpression regxExp(QStringLiteral("[-+]?[0-9]*[.,]?[0-9]+"));
     QRegularExpressionMatchIterator i = regxExp.globalMatch(str);

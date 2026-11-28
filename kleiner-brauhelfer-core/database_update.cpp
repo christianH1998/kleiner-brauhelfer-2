@@ -1941,6 +1941,36 @@ bool Database::update()
             db.commit();
         }
 
+        if (version == 2012)
+        {
+            // Heizleistung je Anlage und eigener Vergaerungsgrad je Hefe (ext-s14b, Fork
+            // christianH1998). Nur neue Spalten, leer = bisheriges Verhalten. Idempotent wie 2010.
+            ++version;
+            qInfo(Brauhelfer::loggingCategory) << "Updating to version:" << version;
+            db.transaction();
+
+            auto spalteFehlt = [&](const QString& tabelle, const QString& spalte) -> bool {
+                QSqlQuery q = sqlExec(db, QStringLiteral("PRAGMA table_info(%1)").arg(tabelle));
+                while (q.next())
+                    if (q.value(1).toString().compare(spalte, Qt::CaseInsensitive) == 0)
+                        return false;
+                return true;
+            };
+
+            // Ausruestung (Reihenfolge = Spalten-Enum ModelAusruestung)
+            //  - Heizleistung: effektive Heizleistung in kW (Kalibrierung aus Aufheizzeiten), leer = nicht kalibriert
+            if (spalteFehlt(QStringLiteral("Ausruestung"), QStringLiteral("Heizleistung")))
+                sqlExec(db, QStringLiteral("ALTER TABLE Ausruestung ADD COLUMN Heizleistung REAL"));
+
+            // Hefe (Reihenfolge = Spalten-Enum ModelHefe)
+            //  - VergaerungsgradEigen: in eigenen Suden gemessener scheinbarer Vergaerungsgrad in %, leer = keiner
+            if (spalteFehlt(QStringLiteral("Hefe"), QStringLiteral("VergaerungsgradEigen")))
+                sqlExec(db, QStringLiteral("ALTER TABLE Hefe ADD COLUMN VergaerungsgradEigen REAL"));
+
+            sqlExec(db, QStringLiteral("UPDATE Global SET db_Version=%1").arg(version));
+            db.commit();
+        }
+
         return true;
     }
     catch (const std::exception& ex)

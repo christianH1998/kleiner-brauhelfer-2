@@ -38,6 +38,8 @@ int DlgKalibrierung::anlageSpalte(Kalibrierung::Parameter parameter)
     case Kalibrierung::Ausbeute: return ModelAusruestung::ColSudhausausbeute;
     case Kalibrierung::Verdampfung: return ModelAusruestung::ColVerdampfungsrate;
     case Kalibrierung::Treberaufnahme: return ModelAusruestung::ColTreberaufnahme;
+    case Kalibrierung::Heizleistung: return ModelAusruestung::ColHeizleistung;
+    case Kalibrierung::HefeVergaerungsgrad: return ModelHefe::ColVergaerungsgradEigen;
     }
     return -1;
 }
@@ -45,7 +47,8 @@ int DlgKalibrierung::anlageSpalte(Kalibrierung::Parameter parameter)
 void DlgKalibrierung::uebernehmen(int anlageRow, Kalibrierung::Parameter parameter, double wert, int anzahlSude, Kalibrierung::Methode methode,
                                   const QString &bemerkung)
 {
-    ModelAusruestung* model = bh->modelAusruestung();
+    SqlTableModel* model = parameter == Kalibrierung::HefeVergaerungsgrad ? static_cast<SqlTableModel*>(bh->modelHefe())
+                                                                          : static_cast<SqlTableModel*>(bh->modelAusruestung());
     const int col = anlageSpalte(parameter);
     const QVariant alt = model->data(anlageRow, col);
     const double faktor = std::pow(10.0, Kalibrierung::dezimalstellen(parameter));
@@ -53,16 +56,18 @@ void DlgKalibrierung::uebernehmen(int anlageRow, Kalibrierung::Parameter paramet
     if (alt.isValid() && !alt.isNull() && std::fabs(alt.toDouble() - neu) < 0.5 / faktor)
         return;
     if (model->setData(anlageRow, col, neu))
-        bh->modelAusruestungHistorie()->eintragen(model->data(anlageRow, ModelAusruestung::ColName).toString(),
+        bh->modelAusruestungHistorie()->eintragen(model->data(anlageRow, parameter == Kalibrierung::HefeVergaerungsgrad ? static_cast<int>(ModelHefe::ColName) : static_cast<int>(ModelAusruestung::ColName)).toString(),
                                                   parameter, alt, neu, anzahlSude, methode, bemerkung);
 }
 
 DlgKalibrierung::DlgKalibrierung(int anlageRow, Kalibrierung::Parameter parameter, QWidget *parent) :
     QDialog(parent),
     mAnlageRow(anlageRow),
-    mAnlage(bh->modelAusruestung()->data(anlageRow, ModelAusruestung::ColName).toString())
+    mHefe(parameter == Kalibrierung::HefeVergaerungsgrad),
+    mAnlage(mHefe ? bh->modelHefe()->data(anlageRow, ModelHefe::ColName).toString()
+                  : bh->modelAusruestung()->data(anlageRow, ModelAusruestung::ColName).toString())
 {
-    setWindowTitle(tr("Kalibrieren – %1").arg(mAnlage));
+    setWindowTitle(mHefe ? tr("Vergärungsgrad aus eigenen Suden – %1").arg(mAnlage) : tr("Kalibrieren – %1").arg(mAnlage));
     resize(gSettings->valueInGroup(GRUPPE, "Groesse", QSize(900, 650)).toSize());
     QVBoxLayout* layout = new QVBoxLayout(this);
 
@@ -70,13 +75,21 @@ DlgKalibrierung::DlgKalibrierung(int anlageRow, Kalibrierung::Parameter paramete
                                  "(Wert vorhanden, im Plausibilitätsbereich, nicht „für Durchschnitt ignoriert“). Ausreißer "
                                  "(Abweichung vom Median größer als %1 × MAD) werden markiert und nicht mitgerechnet. Sude ohne "
                                  "Messwerte im Brauprotokoll zählen als Altbestand (ungeprüft).").arg(QLocale().toString(Kalibrierung::AusreisserK, 'f', 0)), this);
+    if (mHefe)
+        info->setText(tr("Scheinbarer Vergärungsgrad der abgefüllten Sude, die nur mit dieser Hefe vergoren wurden. Als gemessen zählt "
+                         "ein Sud mit Schnellgärprobe (Endvergärung); ohne Schnellgärprobe gilt der Restextrakt beim Abfüllen (ggf. "
+                         "nicht endvergoren). Ausreißer (Abweichung vom Median größer als %1 × MAD) werden nicht mitgerechnet. "
+                         "Der übernommene Wert wird im Rezept bei der Hefeauswahl vorgeschlagen.").arg(QLocale().toString(Kalibrierung::AusreisserK, 'f', 0)));
     info->setWordWrap(true);
     layout->addWidget(info);
 
     QHBoxLayout* auswahl = new QHBoxLayout();
     cbParameter = new QComboBox(this);
-    for (Kalibrierung::Parameter p : {Kalibrierung::Ausbeute, Kalibrierung::Verdampfung, Kalibrierung::Treberaufnahme})
-        cbParameter->addItem(Kalibrierung::name(p), static_cast<int>(p));
+    if (mHefe)
+        cbParameter->addItem(Kalibrierung::name(parameter), static_cast<int>(parameter));
+    else
+        for (Kalibrierung::Parameter p : {Kalibrierung::Ausbeute, Kalibrierung::Verdampfung, Kalibrierung::Treberaufnahme, Kalibrierung::Heizleistung})
+            cbParameter->addItem(Kalibrierung::name(p), static_cast<int>(p));
     cbParameter->setCurrentIndex(cbParameter->findData(static_cast<int>(parameter)));
     cbMethode = new QComboBox(this);
     cbMethode->addItem(tr("Median"), static_cast<int>(Kalibrierung::Median));
@@ -87,7 +100,7 @@ DlgKalibrierung::DlgKalibrierung(int anlageRow, Kalibrierung::Parameter paramete
     sbAnzahl->setValue(qMax(1, gSettings->valueInGroup("DlgAusruestung", "AnzahlDurchschnitt", 5).toInt()));
     sbAnzahl->setPrefix(tr("letzte "));
     sbAnzahl->setSuffix(tr(" Sude"));
-    cbNurGemessen = new QCheckBox(tr("nur Sude mit Messwerten"), this);
+    cbNurGemessen = new QCheckBox(mHefe ? tr("nur Sude mit Schnellgärprobe") : tr("nur Sude mit Messwerten"), this);
     cbNurGemessen->setChecked(nurGemessen());
     auswahl->addWidget(new QLabel(tr("Kenngröße"), this));
     auswahl->addWidget(cbParameter);
@@ -101,7 +114,7 @@ DlgKalibrierung::DlgKalibrierung(int anlageRow, Kalibrierung::Parameter paramete
 
     table = new QTableWidget(this);
     table->setColumnCount(5);
-    table->setHorizontalHeaderLabels({tr("Braudatum"), tr("Sud"), tr("Wert"), tr("Messwerte"), tr("Status")});
+    table->setHorizontalHeaderLabels({tr("Braudatum"), tr("Sud"), tr("Wert"), mHefe ? tr("Schnellgärprobe") : tr("Messwerte"), tr("Status")});
     table->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
     table->horizontalHeader()->setSectionResizeMode(4, QHeaderView::Stretch);
     table->verticalHeader()->hide();
@@ -112,12 +125,12 @@ DlgKalibrierung::DlgKalibrierung(int anlageRow, Kalibrierung::Parameter paramete
     QHBoxLayout* ergebnis = new QHBoxLayout();
     lblErgebnis = new QLabel(this);
     lblErgebnis->setWordWrap(true);
-    btnUebernehmen = new QPushButton(tr("In Anlage übernehmen"), this);
+    btnUebernehmen = new QPushButton(mHefe ? tr("Für die Hefe übernehmen") : tr("In Anlage übernehmen"), this);
     ergebnis->addWidget(lblErgebnis, 1);
     ergebnis->addWidget(btnUebernehmen);
     layout->addLayout(ergebnis);
 
-    QGroupBox* grpHistorie = new QGroupBox(tr("Historie der Anlage"), this);
+    QGroupBox* grpHistorie = new QGroupBox(mHefe ? tr("Historie der Hefe") : tr("Historie der Anlage"), this);
     QVBoxLayout* lh = new QVBoxLayout(grpHistorie);
     tableHistorie = new QTableWidget(grpHistorie);
     tableHistorie->setColumnCount(6);
@@ -186,7 +199,7 @@ void DlgKalibrierung::aktualisieren()
         switch (e.status)
         {
         case Kalibrierung::Verwendet:
-            status = e.gemessen ? tr("verwendet") : tr("verwendet (Altbestand, ungeprüft)");
+            status = e.gemessen ? tr("verwendet") : (mHefe ? tr("verwendet (ohne Schnellgärprobe)") : tr("verwendet (Altbestand, ungeprüft)"));
             break;
         case Kalibrierung::Ausreisser:
             status = e.grund;
@@ -200,10 +213,14 @@ void DlgKalibrierung::aktualisieren()
         QString messwerte;
         if (p == Kalibrierung::Treberaufnahme)
             messwerte = e.gemessen ? (e.schuettungGemessen ? tr("gemessen") : tr("gemessen, Schüttung Soll")) : tr("fehlen");
+        else if (p == Kalibrierung::Heizleistung)
+            messwerte = e.gemessen ? tr("gemessen") : tr("fehlen");
+        else if (mHefe)
+            messwerte = e.gemessen ? tr("ja") : tr("nein");
         else
             messwerte = e.gemessen ? tr("gemessen") : tr("Altbestand");
         const QStringList texte = {locale.toString(e.braudatum, QLocale::ShortFormat), e.sudname,
-                                   e.wert > 0.0 || p == Kalibrierung::Treberaufnahme ? locale.toString(e.wert, 'f', dez) : QStringLiteral("–"),
+                                   e.wert > 0.0 ? locale.toString(e.wert, 'f', dez) : QStringLiteral("–"),
                                    messwerte, status};
         for (int c = 0; c < texte.size(); ++c)
         {
@@ -219,7 +236,7 @@ void DlgKalibrierung::aktualisieren()
     table->resizeColumnToContents(2);
     table->resizeColumnToContents(3);
 
-    const QVariant aktuell = bh->modelAusruestung()->data(mAnlageRow, anlageSpalte(p));
+    const QVariant aktuell = mHefe ? bh->modelHefe()->data(mAnlageRow, anlageSpalte(p)) : bh->modelAusruestung()->data(mAnlageRow, anlageSpalte(p));
     const QString einheit = Kalibrierung::einheit(p);
     QString text;
     if (mErgebnis.anzahl == 0)
@@ -236,9 +253,10 @@ void DlgKalibrierung::aktualisieren()
         if (mErgebnis.ausreisser > 0)
             text += QStringLiteral("<br>") + tr("%n Ausreißer nicht mitgerechnet.", "", mErgebnis.ausreisser);
         if (mErgebnis.altbestand > 0)
-            text += QStringLiteral("<br>") + tr("Davon %n ohne Messwerte (Altbestand, ungeprüft).", "", mErgebnis.altbestand);
+            text += QStringLiteral("<br>") + (mHefe ? tr("Davon %n ohne Schnellgärprobe.", "", mErgebnis.altbestand)
+                                                    : tr("Davon %n ohne Messwerte (Altbestand, ungeprüft).", "", mErgebnis.altbestand));
     }
-    text += QStringLiteral("<br>") + tr("Aktueller Wert der Anlage: %1 %2")
+    text += QStringLiteral("<br>") + (mHefe ? tr("Aktueller eigener Wert der Hefe: %1 %2") : tr("Aktueller Wert der Anlage: %1 %2"))
                 .arg(aktuell.isNull() ? tr("nicht gesetzt") : locale.toString(aktuell.toDouble(), 'f', dez), einheit);
     lblErgebnis->setText(text);
     btnUebernehmen->setEnabled(mErgebnis.anzahl > 0);
@@ -250,7 +268,8 @@ void DlgKalibrierung::aktualisierenHistorie()
     const QLocale locale;
     QList<int> rows;
     for (int row = 0; row < model->rowCount(); ++row)
-        if (!model->data(row, ModelAusruestungHistorie::ColDeleted).toBool() && model->data(row, ModelAusruestungHistorie::ColAnlage).toString() == mAnlage)
+        if (!model->data(row, ModelAusruestungHistorie::ColDeleted).toBool() && model->data(row, ModelAusruestungHistorie::ColAnlage).toString() == mAnlage
+            && ModelAusruestungHistorie::istHefeParameter(model->data(row, ModelAusruestungHistorie::ColParameter).toInt()) == mHefe)
             rows.append(row);
     std::sort(rows.begin(), rows.end(), [model](int a, int b) {
         return model->data(a, ModelAusruestungHistorie::ColDatum).toDateTime() > model->data(b, ModelAusruestungHistorie::ColDatum).toDateTime();
@@ -297,7 +316,7 @@ void DlgKalibrierung::on_uebernehmen()
         return;
     const Kalibrierung::Parameter p = parameter();
     uebernehmen(mAnlageRow, p, mErgebnis.wert, mErgebnis.anzahl, static_cast<Kalibrierung::Methode>(cbMethode->currentData().toInt()),
-                mErgebnis.altbestand > 0 ? tr("%n Sude Altbestand", "", mErgebnis.altbestand) : QString());
+                mErgebnis.altbestand > 0 ? (mHefe ? tr("%n ohne Schnellgärprobe", "", mErgebnis.altbestand) : tr("%n Sude Altbestand", "", mErgebnis.altbestand)) : QString());
     aktualisieren();
     aktualisierenHistorie();
 }

@@ -59,6 +59,7 @@ bool ModelHefe::setDataExt(const QModelIndex &idx, const QVariant &value)
         if (QSqlTableModel::setData(idx, newName))
         {
             bh->modelHefegaben()->update(prevName, ModelHefegaben::ColName, newName);
+            bh->modelAusruestungHistorie()->umbenennen(prevName, newName, true); // ext-s14b
             return true;
         }
         return false;

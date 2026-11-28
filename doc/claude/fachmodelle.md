@@ -112,6 +112,8 @@ Prüfung durch den Anwender bei Projektabschluss. Spalte „Status“ zunächst 
 | P22 | Zwangskarbonisierung | Druck = Gleichgewicht `p(CO2_soll, T_Jungbier)` | `BierCalc::spundungsdruck` | eigene Ableitung aus P15 | nicht verifiziert |
 | P23 | Plausibilitätsbereiche Kalibrierung | Ausbeute 30–95 %, Verdampfung 0,1–50 L/h, Treberaufnahme 0,4–1,6 L/kg | `Kalibrierung::plausibel` | Annahme (S14) | nicht verifiziert |
 | P24 | Ausreißer Kalibrierung | \|x − Median\| > 3 · 1,4826 · MAD, ab 3 Werten | `Kalibrierung::berechne` | übliche robuste Statistik, k = 3 Annahme | nicht verifiziert |
+| P26 | Heizleistung / Aufheizdauer | Dauer = V · 4,2 kJ/(kg·K) · (100 °C − T_Start) / P_eff; V = Würzemenge Kochbeginn (L ≈ kg), Verluste in P_eff enthalten, Plausibilität 0,5–30 kW | `BierCalc::aufheizdauerLeistung`, `heizleistung`, `Kalibrierung` | eigene Ableitung (Wärmebilanz ohne Verlustmodell) | nicht verifiziert |
+| P27 | Vergärungsgrad je Hefe | scheinbarer Vergärungsgrad (sEVG) der abgefüllten Sude mit genau einer Hefe, gemessen = mit Schnellgärprobe; Plausibilität 40–100 % | `Kalibrierung` (HefeVergaerungsgrad) | eigene Festlegung | nicht verifiziert |
 | P25 | Treberaufnahme aus Messwerten | T = (HG + NG − Korrektur Nachguss − V_Kochbeginn(20 °C)) / Schüttung (Ist, sonst Soll) | `Kalibrierung::wertSud` | Umkehrung der Wasserrechnung `updateWasser` | nicht verifiziert |
 
 ## 7 Prüfszenarien (für spätere Tests)

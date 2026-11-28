@@ -54,6 +54,7 @@ private:
         QString info;       // Tooltip Schritt: was, wann, wie messen
         QString sollInfo;   // Tooltip Soll: Herkunft
         QString feld;       // Feld in den Braudaten/Abfuellen, in das der Messwert uebernommen wird (leer = nur Protokoll)
+        QString sollZusatz = QString(); // Zusatz hinter dem Sollwert, z. B. erwartete Uhrzeit (ext-s14b)
     };
     QList<Eintrag> eintraege() const;
     void aufbauen();

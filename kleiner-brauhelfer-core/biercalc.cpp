@@ -600,3 +600,17 @@ unsigned int BierCalc::ebcToColor(double ebc)
         idx = 98;
     return toRgb(farben[idx][0], farben[idx][1], farben[idx][2]);
 }
+
+double BierCalc::aufheizdauerLeistung(double V, double dT, double kW)
+{
+    if (kW <= 0.0 || V <= 0.0 || dT <= 0.0)
+        return 0.0;
+    return V * cWasser * dT / (kW * 60.0);
+}
+
+double BierCalc::heizleistung(double V, double dT, double minuten)
+{
+    if (minuten <= 0.0 || V <= 0.0 || dT <= 0.0)
+        return 0.0;
+    return V * cWasser * dT / (minuten * 60.0);
+}
