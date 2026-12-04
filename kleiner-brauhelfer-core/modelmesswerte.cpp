@@ -2,6 +2,7 @@
 #include "modelmesswerte.h"
 #include "brauhelfer.h"
 #include "modelsud.h"
+#include <algorithm>
 
 ModelMesswerte::ModelMesswerte(Brauhelfer* bh, const QSqlDatabase &db) :
     SqlTableModel(bh, db),
@@ -122,6 +123,61 @@ void ModelMesswerte::skaliere(const QVariant &sudId, double faktor)
         if (!s.isNull())
             setData(r, ColSollwert, s.toDouble() * faktor);
     }
+}
+
+int ModelMesswerte::anhaengen(const QVariant &sudId, int schritt, double wert, int methode,
+                              const QDateTime &zeitstempel, const QString &bemerkung)
+{
+    QMap<int, QVariant> values({{ColSudID, sudId},
+                                {ColSchritt, schritt},
+                                {ColGroesse, GroesseZwischenwert},
+                                {ColWert, wert},
+                                {ColMethode, methode},
+                                {ColZeitstempel, zeitstempel.isValid() ? zeitstempel : QDateTime::currentDateTime()},
+                                {ColBemerkung, bemerkung}});
+    return append(values);
+}
+
+QList<int> ModelMesswerte::zwischenwerte(const QVariant &sudId, int schritt) const
+{
+    const int id = sudId.toInt();
+    QList<QPair<QDateTime, int>> liste;
+    for (int r = 0; r < rowCount(); ++r)
+    {
+        if (data(r, ColSudID).toInt() == id &&
+            data(r, ColSchritt).toInt() == schritt &&
+            data(r, ColGroesse).toInt() == GroesseZwischenwert &&
+            !data(r, ColDeleted).toBool())
+            liste.append({data(r, ColZeitstempel).toDateTime(), r});
+    }
+    std::sort(liste.begin(), liste.end(), [](const QPair<QDateTime, int> &a, const QPair<QDateTime, int> &b) {
+        return a.first < b.first || (a.first == b.first && a.second < b.second);
+    });
+    QList<int> zeilen;
+    for (const auto &p : liste)
+        zeilen.append(p.second);
+    return zeilen;
+}
+
+int ModelMesswerte::zwischenwertZeile(const QVariant &sudId, int schritt, const QDateTime &zeitstempel) const
+{
+    const QString soll = zeitstempel.toString(Qt::ISODate);
+    for (int r : zwischenwerte(sudId, schritt))
+        if (data(r, ColZeitstempel).toDateTime().toString(Qt::ISODate) == soll)
+            return r;
+    return -1;
+}
+
+double ModelMesswerte::zeitWert(const QDateTime &dt)
+{
+    return static_cast<double>(dt.toSecsSinceEpoch());
+}
+
+QDateTime ModelMesswerte::wertZeit(const QVariant &wert)
+{
+    if (!wert.isValid() || wert.isNull())
+        return QDateTime();
+    return QDateTime::fromSecsSinceEpoch(static_cast<qint64>(wert.toDouble()));
 }
 
 namespace

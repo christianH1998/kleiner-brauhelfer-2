@@ -26,6 +26,7 @@ signals:
 
 private slots:
     void on_btnDatabase_clicked();
+    void on_btnExport2009_clicked();
     void on_cbTheme_currentIndexChanged(int index);
     void on_cbLanguage_currentIndexChanged(int index);
     void on_cbFont_clicked(bool checked);

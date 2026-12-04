@@ -3,6 +3,7 @@
 
 #include "dlgabstract.h"
 #include <QTimer>
+#include <QDateTime>
 
 namespace Ui {
 class DlgBrauprotokoll;
@@ -55,6 +56,9 @@ private:
         QString sollInfo;   // Tooltip Soll: Herkunft
         QString feld;       // Feld in den Braudaten/Abfuellen, in das der Messwert uebernommen wird (leer = nur Protokoll)
         QString sollZusatz = QString(); // Zusatz hinter dem Sollwert, z. B. erwartete Uhrzeit (ext-s14b)
+        QDateTime zwischenZeit = QDateTime(); // ext-s16: Unterzeile eines Zwischenwerts (Zeitstempel), sonst ungueltig
+        bool uhrzeit = false;                 // ext-s16b: Quittung (Wert = Uhrzeit), nur Anzeige/Loeschen
+        bool nurAnzeige() const { return zwischenZeit.isValid() || uhrzeit; }
     };
     QList<Eintrag> eintraege() const;
     void aufbauen();

@@ -10,6 +10,9 @@
 #include "settings.h"
 #include "commands/undostack.h"
 #include "commands/setmesswertcommand.h"
+#include "commands/addmesswertcommand.h"
+#include "brauablauf.h"
+#include <algorithm>
 #include "dialogs/dlgrestextrakt.h"
 #include "dialogs/dlgvolumen.h"
 
@@ -249,6 +252,30 @@ QList<DlgBrauprotokoll::Eintrag> DlgBrauprotokoll::eintraege() const
             add(schritt, ModelMesswerte::GroesseDauerAufheizen, text, tr("Aufheizdauer bis %1 [%2]").arg(tText, min), min, 0, HilfeKeine,
                 sollAufheizen, info + QStringLiteral(" ") + tr("Aufheizdauer: Zeit vom Beginn des Aufheizens bis die Rasttemperatur erreicht ist."), sollInfo);
         }
+        // ext-s16b: Teilschritte der Dekoktion aus dem Braumodus (Code 1000 + 10 n + t)
+        if (typ == Brauhelfer::RastTyp::Dekoktion)
+        {
+            const int basis = ModelMesswerte::SchrittDekoktion + 10 * r;
+            const double d1 = mp->data(r, ModelMaischplan::ColDauerExtra1).toDouble();
+            const double t1 = mp->data(r, ModelMaischplan::ColTempExtra1).toDouble();
+            const double d2 = mp->data(r, ModelMaischplan::ColDauerExtra2).toDouble();
+            const double t2 = mp->data(r, ModelMaischplan::ColTempExtra2).toDouble();
+            const QString dInfo = info + QStringLiteral(" ") + tr("Teilschritt der Dekoktion, erfasst im Braumodus.");
+            if (d2 > 0.0)
+            {
+                add(basis + 1, ModelMesswerte::GroesseDauerAufheizen, text, tr("Teilmaische aufheizen auf %1 [%2]").arg(grad(t2), min), min, 0,
+                    HilfeKeine, QVariant(), dInfo, keinSoll);
+                add(basis + 2, ModelMesswerte::GroesseDauer, text, tr("Teilmaische-Rast bei %1 [%2]").arg(grad(t2), min), min, 0,
+                    HilfeKeine, d2, dInfo, tr("Zwischenrast der Teilmaische laut Maischplan."));
+            }
+            add(basis + 3, ModelMesswerte::GroesseDauerAufheizen, text, tr("Teilmaische aufheizen auf %1 [%2]").arg(grad(t1), min), min, 0,
+                HilfeKeine, QVariant(), dInfo, keinSoll);
+            add(basis + 4, ModelMesswerte::GroesseDauer, text, tr("Teilmaische kochen bei %1 [%2]").arg(grad(t1), min), min, 0,
+                HilfeKeine, d1, dInfo, tr("Kochzeit der Teilmaische laut Maischplan."));
+        }
+        // ext-s16: erreichte Temperatur (Braumodus "Temperatur erreicht")
+        add(schritt, ModelMesswerte::GroesseTemperatur, text, tr("Temperatur erreicht [%1]").arg(C), C, 1, HilfeKeine, tRast,
+            info + QStringLiteral(" ") + tr("Gemessene Temperatur der Maische zu Beginn der Rast."), tr("Rasttemperatur laut Maischplan."));
         add(schritt, ModelMesswerte::GroesseDauerRast, text, tr("Rastdauer bei %1 [%2]").arg(tText, min), min, 0, HilfeKeine,
             mp->data(r, ModelMaischplan::ColDauerRast),
             info + QStringLiteral(" ") + tr("Rastdauer: Zeit, die die Maische auf der Rasttemperatur gehalten wurde."),
@@ -275,6 +302,14 @@ QList<DlgBrauprotokoll::Eintrag> DlgBrauprotokoll::eintraege() const
         tr("Wassermenge [%1]").arg(L), L, 1, HilfeVolumen, soll(ModelMesswerte::SchrittNachguss, ModelMesswerte::GroesseVolumen),
         tr("Tatsächlich verwendetes Wasser zum Nachgießen beim Läutern."),
         tr("Nachguss laut Wasserberechnung im Rezept."));
+    {
+        // ext-s16: Temperatur des Nachgusses (Soll = Einstellung des Braumodus, Standard 78 °C)
+        const double tNg = gSettings->valueInGroup("DlgBraumodus", "Nachgusstemperatur", 78.0).toDouble();
+        add(ModelMesswerte::SchrittNachguss, ModelMesswerte::GroesseTemperatur, tr("Nachguss (Läuterwasser)"),
+            tr("Temperatur [%1]").arg(C), C, 1, HilfeKeine, tNg,
+            tr("Temperatur des Nachgusses beim Läutern. Ohne zweites Heizgefäß kann warmes Trinkwasser aus der Warmwasserbereitung verwendet werden (meist 55–65 °C)."),
+            tr("Richtwert Nachgusstemperatur (Einstellung im Braumodus)."));
+    }
     add(ModelMesswerte::SchrittVorderwuerze, ModelMesswerte::GroesseVolumen, tr("Vorderwürze (vor dem Nachguss)"),
         tr("Würzemenge [%1]").arg(L), L, 1, HilfeVolumen, QVariant(),
         tr("Würze, die vor dem ersten Nachguss aus dem Läuterbottich abläuft."), keinSoll);
@@ -320,7 +355,9 @@ QList<DlgBrauprotokoll::Eintrag> DlgBrauprotokoll::eintraege() const
         const int rStart = mw->zeile(sudId, ModelMesswerte::SchrittKochbeginn, ModelMesswerte::GroesseTemperatur);
         if (rStart >= 0 && s.isValid())
         {
-            const QDateTime start = mw->data(rStart, ModelMesswerte::ColZeitstempel).toDateTime();
+            // ext-s16: Beginn aus dem Braumodus, sonst Erfassungszeitpunkt der Temperatur
+            const QDateTime beginnBraumodus = ModelMesswerte::wertZeit(mw->wert(sudId, ModelMesswerte::SchrittKochen, ModelMesswerte::GroesseBeginnAufheizen));
+            const QDateTime start = beginnBraumodus.isValid() ? beginnBraumodus : mw->data(rStart, ModelMesswerte::ColZeitstempel).toDateTime();
             const QVariant ist = mw->wert(sudId, ModelMesswerte::SchrittKochen, ModelMesswerte::GroesseDauerAufheizen);
             if (start.isValid())
                 kochbeginnErwartet = start.addSecs(60 * (ist.isValid() ? ist.toInt() : s.toInt()));
@@ -392,6 +429,76 @@ QList<DlgBrauprotokoll::Eintrag> DlgBrauprotokoll::eintraege() const
         tr("Restextrakt [%1]").arg(P), P, 1, HilfeExtrakt, soll(ModelMesswerte::SchrittAbfuellen, ModelMesswerte::GroesseExtrakt),
         tr("Restextrakt des Jungbiers vor dem Abfüllen."),
         tr("Erwarteter Restextrakt aus dem Endvergärungsgrad."), tr("Abfüllen: Restextrakt Jungbier"));
+
+    // ext-s16b: Quittungen aus dem Braumodus (Gaben, Nebenaufgaben); Wert = Uhrzeit, nur wenn vorhanden
+    {
+        auto quittung = [&](int schritt, const QString &sText, const QString &gText) {
+            if (mw->zeile(sudId, schritt, ModelMesswerte::GroesseBeginn) < 0)
+                return;
+            Eintrag e{schritt, ModelMesswerte::GroesseBeginn, sText, gText, QString(), 0, QVariant(), HilfeKeine,
+                      tr("Im Braumodus quittiert. Nur Anzeige; über ✕ löschen."), keinSoll};
+            e.uhrzeit = true;
+            liste.append(e);
+        };
+        ProxyModel *mh = mSud->modelHopfengaben();
+        for (int n = 0; n < mh->rowCount(); ++n)
+            quittung(ModelMesswerte::SchrittHopfengabe + n, tr("Hopfengabe: %1").arg(mh->data(n, ModelHopfengaben::ColName).toString()), tr("zugegeben um"));
+        ProxyModel *mz = mSud->modelWeitereZutatenGaben();
+        for (int n = 0; n < mz->rowCount(); ++n)
+            quittung(ModelMesswerte::SchrittZutat + n, tr("Zutat: %1").arg(mz->data(n, ModelWeitereZutatenGaben::ColName).toString()), tr("zugegeben um"));
+        QList<int> ks;
+        for (int r = 0; r < mw->rowCount(); ++r)
+        {
+            const int schritt = mw->data(r, ModelMesswerte::ColSchritt).toInt();
+            if (mw->data(r, ModelMesswerte::ColSudID).toInt() == sudId.toInt() && !mw->data(r, ModelMesswerte::ColDeleted).toBool() &&
+                schritt >= ModelMesswerte::SchrittNebenaufgabe && schritt < ModelMesswerte::SchrittNebenaufgabe + 100 && !ks.contains(schritt))
+                ks.append(schritt);
+        }
+        std::sort(ks.begin(), ks.end());
+        for (int schritt : ks)
+            quittung(schritt, tr("Nebenaufgabe: %1").arg(Brauablauf::nebenaufgabeText(schritt - ModelMesswerte::SchrittNebenaufgabe)), tr("erledigt um"));
+    }
+
+    // ext-s16: Zwischenwerte (z. B. Temperaturkontrollen im Braumodus) als Unterzeilen hinter dem letzten Eintrag des Schritts
+    QList<int> schritteMitZwischenwerten;
+    for (int r = 0; r < mw->rowCount(); ++r)
+    {
+        if (mw->data(r, ModelMesswerte::ColSudID).toInt() == sudId.toInt() && !mw->data(r, ModelMesswerte::ColDeleted).toBool() &&
+            mw->data(r, ModelMesswerte::ColGroesse).toInt() == ModelMesswerte::GroesseZwischenwert)
+        {
+            const int schritt = mw->data(r, ModelMesswerte::ColSchritt).toInt();
+            if (!schritteMitZwischenwerten.contains(schritt))
+                schritteMitZwischenwerten.append(schritt);
+        }
+    }
+    for (int schritt : schritteMitZwischenwerten)
+    {
+        int pos = -1;
+        QString text;
+        for (int i = 0; i < liste.size(); ++i)
+        {
+            if (liste[i].schritt == schritt)
+            {
+                pos = i;
+                text = liste[i].schrittText;
+            }
+        }
+        if (text.isEmpty())
+            text = tr("Schritt %1").arg(schritt);
+        int einfuegen = pos >= 0 ? pos + 1 : liste.size();
+        for (int r : mw->zwischenwerte(sudId, schritt))
+        {
+            const QDateTime z = mw->data(r, ModelMesswerte::ColZeitstempel).toDateTime();
+            const QString bem = mw->data(r, ModelMesswerte::ColBemerkung).toString();
+            Eintrag e{schritt, ModelMesswerte::GroesseZwischenwert, QStringLiteral("    ↳ ") + text,
+                      tr("Zwischenwert %1%2 [%3]").arg(QLocale().toString(z.time(), QStringLiteral("HH:mm")),
+                                                         bem.isEmpty() ? QString() : QStringLiteral(" (") + bem + QStringLiteral(")"), C),
+                      C, 1, QVariant(), HilfeKeine,
+                      tr("Zwischenmessung aus dem Braumodus. Nur Anzeige; über ✕ löschen."), keinSoll};
+            e.zwischenZeit = z;
+            liste.insert(einfuegen++, e);
+        }
+    }
     return liste;
 }
 
@@ -461,7 +568,15 @@ void DlgBrauprotokoll::aufbauen()
         connect(methode, &QComboBox::activated, this, [this, i](){methodeGeaendert(i);});
         ui->table->setCellWidget(i, SpMethode, methode);
 
-        if (e.hilfe != HilfeKeine)
+        if (e.nurAnzeige())
+        {
+            QToolButton *btn = new QToolButton(ui->table);
+            btn->setText(QStringLiteral("✕"));
+            btn->setToolTip(e.uhrzeit ? tr("Quittung löschen") : tr("Zwischenwert löschen"));
+            connect(btn, &QToolButton::clicked, this, [this, i](){hilfeGeklickt(i);});
+            ui->table->setCellWidget(i, SpHilfe, btn);
+        }
+        else if (e.hilfe != HilfeKeine)
         {
             QToolButton *btn = new QToolButton(ui->table);
             btn->setText(QStringLiteral("..."));
@@ -479,12 +594,19 @@ void DlgBrauprotokoll::aufbauen()
 int DlgBrauprotokoll::messwertZeile(int zeile) const
 {
     const Eintrag &e = mEintraege[zeile];
+    if (e.zwischenZeit.isValid())
+        return bh->modelMesswerte()->zwischenwertZeile(mSud->id(), e.schritt, e.zwischenZeit);
     return bh->modelMesswerte()->zeile(mSud->id(), e.schritt, e.groesse);
 }
 
 QVariant DlgBrauprotokoll::messwert(int zeile) const
 {
     const Eintrag &e = mEintraege[zeile];
+    if (e.zwischenZeit.isValid())
+    {
+        const int r = messwertZeile(zeile);
+        return r >= 0 ? QVariant(bh->modelMesswerte()->data(r, ModelMesswerte::ColWert).toDouble()) : QVariant();
+    }
     return bh->modelMesswerte()->wert(mSud->id(), e.schritt, e.groesse);
 }
 
@@ -531,12 +653,25 @@ void DlgBrauprotokoll::werteSetzen()
                 abw += QStringLiteral(" (") + (d > 0 ? QStringLiteral("+") : QString()) + zahl(d / e.soll.toDouble() * 100.0, 0) + QStringLiteral(" %)");
         }
         ui->table->item(i, SpAbweichung)->setText(abw);
-        ui->table->item(i, SpZeit)->setText(r >= 0 ? QLocale().toString(mw->data(r, ModelMesswerte::ColZeitstempel).toDateTime(), QLocale::ShortFormat) : QString());
+        QString zeit = r >= 0 ? QLocale().toString(mw->data(r, ModelMesswerte::ColZeitstempel).toDateTime(), QLocale::ShortFormat) : QString();
+        // ext-s16: Dauer mit Beginn aus dem Braumodus als Zeitspanne "Beginn – Ende"
+        if (r >= 0 && ist.isValid() && (e.groesse == ModelMesswerte::GroesseDauerAufheizen || e.groesse == ModelMesswerte::GroesseDauerRast ||
+                                        e.groesse == ModelMesswerte::GroesseDauer))
+        {
+            const int gBeginn = e.groesse == ModelMesswerte::GroesseDauerAufheizen ? ModelMesswerte::GroesseBeginnAufheizen : ModelMesswerte::GroesseBeginn;
+            const QDateTime b = ModelMesswerte::wertZeit(mw->wert(mSud->id(), e.schritt, gBeginn));
+            if (b.isValid())
+                zeit = QLocale().toString(b, QLocale::ShortFormat) + QStringLiteral(" – ") +
+                       QLocale().toString(b.addSecs(qRound64(ist.toDouble() * 60.0)).time(), QLocale::ShortFormat);
+        }
+        ui->table->item(i, SpZeit)->setText(zeit);
 
         QTableWidgetItem *istItem = ui->table->item(i, SpIst);
-        if (!(editiert && istItem == aktiv))
+        if (e.uhrzeit)
+            istItem->setText(ist.isValid() ? QLocale().toString(ModelMesswerte::wertZeit(ist), QLocale::ShortFormat) : QString());
+        else if (!(editiert && istItem == aktiv))
             istItem->setText(ist.isValid() ? istText(ist.toDouble(), e.dezimalen) : QString());
-        istItem->setFlags(sperre ? (Qt::ItemIsEnabled | Qt::ItemIsSelectable) : (Qt::ItemIsEnabled | Qt::ItemIsSelectable | Qt::ItemIsEditable));
+        istItem->setFlags((sperre || e.nurAnzeige()) ? (Qt::ItemIsEnabled | Qt::ItemIsSelectable) : (Qt::ItemIsEnabled | Qt::ItemIsSelectable | Qt::ItemIsEditable));
         QFont f = istItem->font();
         f.setBold(ist.isValid());
         istItem->setFont(f);
@@ -544,16 +679,26 @@ void DlgBrauprotokoll::werteSetzen()
         QComboBox *methode = static_cast<QComboBox*>(ui->table->cellWidget(i, SpMethode));
         if (r >= 0)
             methode->setCurrentIndex(mw->data(r, ModelMesswerte::ColMethode).toInt());
-        methode->setEnabled(!sperre);
+        methode->setEnabled(!sperre && !e.nurAnzeige());
 
         QTableWidgetItem *bemItem = ui->table->item(i, SpBemerkung);
         if (!(editiert && bemItem == aktiv))
             bemItem->setText(r >= 0 ? mw->data(r, ModelMesswerte::ColBemerkung).toString() : QString());
-        bemItem->setFlags((!sperre && r >= 0) ? (Qt::ItemIsEnabled | Qt::ItemIsSelectable | Qt::ItemIsEditable) : (Qt::ItemIsEnabled | Qt::ItemIsSelectable));
+        bemItem->setFlags((!sperre && r >= 0 && !e.nurAnzeige()) ? (Qt::ItemIsEnabled | Qt::ItemIsSelectable | Qt::ItemIsEditable) : (Qt::ItemIsEnabled | Qt::ItemIsSelectable));
 
         QWidget *hilfe = ui->table->cellWidget(i, SpHilfe);
         if (hilfe)
             hilfe->setEnabled(!sperre);
+    }
+    // ext-s16: Zeitspannen "Beginn – Ende" sollen ganz lesbar sein
+    {
+        int breite = 0;
+        const QFontMetrics fm(ui->table->font());
+        for (int i = 0; i < ui->table->rowCount(); ++i)
+            if (QTableWidgetItem *it = ui->table->item(i, SpZeit))
+                breite = qMax(breite, fm.horizontalAdvance(it->text()) + 12);
+        if (ui->table->horizontalHeader()->sectionSize(SpZeit) < breite)
+            ui->table->horizontalHeader()->resizeSection(SpZeit, breite);
     }
     mWerteSetzen = false;
 }
@@ -579,6 +724,8 @@ void DlgBrauprotokoll::setzen(int zeile, const QVariant &wert, int methode, cons
 void DlgBrauprotokoll::istGeaendert(int zeile, const QString &eingabe)
 {
     if (zeile >= mEintraege.size() || gesperrt())
+        return;
+    if (mEintraege[zeile].nurAnzeige())
         return;
     const QString text = eingabe.trimmed();
     const QVariant alt = messwert(zeile);
@@ -612,6 +759,8 @@ void DlgBrauprotokoll::methodeGeaendert(int zeile)
 {
     if (zeile >= mEintraege.size() || gesperrt())
         return;
+    if (mEintraege[zeile].nurAnzeige())
+        return;
     const QVariant wert = messwert(zeile);
     if (!wert.isValid())
         return;
@@ -623,6 +772,8 @@ void DlgBrauprotokoll::methodeGeaendert(int zeile)
 void DlgBrauprotokoll::bemerkungGeaendert(int zeile, const QString &text)
 {
     if (zeile >= mEintraege.size() || gesperrt())
+        return;
+    if (mEintraege[zeile].nurAnzeige())
         return;
     const QVariant wert = messwert(zeile);
     const int r = messwertZeile(zeile);
@@ -639,6 +790,18 @@ void DlgBrauprotokoll::hilfeGeklickt(int zeile)
     if (zeile >= mEintraege.size() || gesperrt())
         return;
     const Eintrag &e = mEintraege[zeile];
+    if (e.uhrzeit)
+    {
+        // ext-s16b: Quittung loeschen
+        setzen(zeile, QVariant(), 0, QString());
+        return;
+    }
+    if (e.zwischenZeit.isValid())
+    {
+        // ext-s16: Zwischenwert loeschen (Undo stellt ihn wieder her)
+        gUndoStack->push(new RemoveMesswertCommand(bh, mSud->id(), e.schritt, e.zwischenZeit));
+        return;
+    }
     const QVariant ist = messwert(zeile);
     const double start = ist.isValid() ? ist.toDouble() : (e.soll.isValid() ? e.soll.toDouble() : 0.0);
     const int r = messwertZeile(zeile);

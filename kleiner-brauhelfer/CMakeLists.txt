@@ -100,6 +100,9 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
     Qt6::Network
     Qt6::WebEngineWidgets
 )
+if(WIN32)
+    target_link_libraries(${PROJECT_NAME} PRIVATE winmm)  # Weckton im Braumodus (PlaySound)
+endif()
 
 # Add and build translations
 qt_add_translation(${PROJECT_NAME} ${TRANSLATIONS})

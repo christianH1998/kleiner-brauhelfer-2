@@ -509,6 +509,13 @@ void TabBraudaten::on_btnBrauprotokoll_clicked()
         action->trigger();
 }
 
+void TabBraudaten::on_btnBraumodus_clicked()
+{
+    QAction *action = window()->findChild<QAction*>(QStringLiteral("actionBraumodus"));
+    if (action)
+        action->trigger();
+}
+
 void TabBraudaten::on_btnSudGebraut_clicked()
 {
     QDateTime dt = mSud->getBraudatum();

@@ -56,7 +56,12 @@ public:
         SchrittWhirlpool = 13,
         SchrittKuehlen = 14,
         SchrittLaeuterruhe = 15,
-        SchrittMaischschritt = 100
+        SchrittMaischschritt = 100,
+        // Braumodus (ext-s16): Quittungen und Teilschritte
+        SchrittHopfengabe = 200,    // + Index der Hopfengabe
+        SchrittZutat = 300,         // + Index der weiteren Zutat
+        SchrittNebenaufgabe = 400,  // + Nummer k der Nebenaufgabe
+        SchrittDekoktion = 1000     // + 10 * Maischschritt + Teilschritt (1..4)
     };
     Q_ENUM(Schritt)
 
@@ -69,7 +74,11 @@ public:
         GroesseMasse = 4,           // kg
         GroesseDauerAufheizen = 5,  // min
         GroesseDauerRast = 6,       // min
-        GroesseDauer = 7            // min (Laeutern, Kochen, Whirlpool, Kuehlen)
+        GroesseDauer = 7,           // min (Laeutern, Kochen, Whirlpool, Kuehlen)
+        // Braumodus (ext-s16)
+        GroesseBeginnAufheizen = 8, // Startzeit Aufheizen, Wert = Unix-Sekunden
+        GroesseBeginn = 9,          // Startzeit Rast/Taetigkeit bzw. Quittung, Wert = Unix-Sekunden
+        GroesseZwischenwert = 10    // Zwischenmessung (meist °C), mehrere Zeilen je Sud/Schritt erlaubt
     };
     Q_ENUM(Groesse)
 
@@ -107,6 +116,17 @@ public:
     bool istGemessen(const QVariant &sudId, int sudSpalte) const;
     // Volumen-/Massewerte eines Suds skalieren (Sud teilen)
     void skaliere(const QVariant &sudId, double faktor);
+
+    // Zwischenwerte (ext-s16, GroesseZwischenwert): beliebig viele Zeilen je Sud/Schritt.
+    // anhaengen liefert die neue Zeile; zwischenwerte die Zeilen nach Zeitstempel sortiert.
+    int anhaengen(const QVariant &sudId, int schritt, double wert, int methode,
+                  const QDateTime &zeitstempel, const QString &bemerkung = QString());
+    QList<int> zwischenwerte(const QVariant &sudId, int schritt) const;
+    // Zeile eines Zwischenwerts mit genau diesem Zeitstempel oder -1
+    int zwischenwertZeile(const QVariant &sudId, int schritt, const QDateTime &zeitstempel) const;
+    // Unix-Sekunden <-> Uhrzeit fuer die Beginn-Groessen
+    static double zeitWert(const QDateTime &dt);
+    static QDateTime wertZeit(const QVariant &wert);
 
     // Zuordnung Messwert <-> Sud-Feld; -1 bzw. false, wenn es kein Sud-Feld gibt
     static int sudSpalte(int schritt, int groesse);

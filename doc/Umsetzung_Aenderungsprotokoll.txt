@@ -977,3 +977,213 @@ Testdaten: 6 weitere gebraute Sude (Präfix "Test S15:") mit vollständigem Brau
   (Testdatenbank/testdaten_s15.py, nicht im Repository).
 Rundlauftest Abfüllart korrigiert: Bei bereits gewählter Abfüllart wird diese erneut gesetzt
   (vorher fälschlich die aus Spunden/Speise abgeleitete Art; fiel erst mit Art 6 auf).
+
+==========================================================================================
+Stufe S16a (ext-s16a): Interaktiver Braumodus – Grundgerüst
+==========================================================================================
+Hinweis: S16a, S16b, S16c und S17 wurden gemeinsam getestet und in einem Commit mit dem
+  Tag ext-s16 gespeichert (die Bezeichnungen ext-s16a/ext-s16b/ext-s17 sind nur Stufennamen).
+Vorab: eigenständige Spezifikation doc/braumeister-spezifikation.md (Wissen, Formeln,
+  Schrittkatalog, Nebenaufgaben, Ablaufmodell, Protokoll, Bedienkonzept, Prüfwerte) als
+  Grundlage für eine spätere Android-App „Braumeister“. Wird nach jeder Stufe ergänzt.
+Neues Fenster "Braumodus" (Toolbar neben dem Brauprotokoll und Knopf "Braumodus..." im
+  Tab Braudaten; nur bei Status Rezept, sonst reine Anzeige):
+  - Hauptansicht: Phase, Schritt und Sollwerte groß, Timer, Anweisung, Eingabefelder und
+    ein großer Hauptknopf mit der Aktion ("Aufheizen starten", "Temperatur erreicht",
+    "Rast beendet", "Kocht!" …). Enter löst den Hauptknopf aus.
+  - Ablauf aus dem Sud: Außentemperatur, Hauptguss abmessen und Temperatur messen (Tipp
+    warmes Trinkwasser aus der Warmwasserbereitung), Aufheizen, jede Maischplan-Zeile
+    (Einmaischen, Aufheizen, Zubrühen, Zuschütten, Dekoktion mit Teilschritten), Rasten,
+    Jodprobe, Umfüllen, Läuterruhe, Vorderwürzehopfen, Läutern mit Nachguss (Soll 78 °C,
+    Hinweis Warmwasser ohne zweites Heizgefäß), Pfannevollwürze, Aufheizen zum Kochen,
+    Kochen (Gaben als Liste mit Minuten), Kochende, Whirlpool, Kühlen, Verdünnen (Menge aus
+    der gemessenen Stammwürze), Anstellwürze, Hefe, Abschluss "Sud gebraut…".
+  - Timer starten mit der Quittung des vorigen Schritts. Countdown abgelaufen: Ton alle
+    10 s, blinkender Rahmen, Fenster nach vorn, rote Überzeit bis zur Quittung.
+  - Messungen zwischendurch werden abgefragt (Karte "Messung fällig"): Temperatur in den
+    Rasten (5 min nach Beginn, dann alle 15 min, letzte 2 min vor Ende) mit Hinweis bei
+    Abweichung, beim Aufheizen nach 80 % der Sollzeit mit Prognose der Restzeit, beim
+    Kühlen alle 5 min, Nachgusstemperatur beim Start des Läuterns.
+  - Nebenaufgaben in den Wartezeiten (Checkliste "Nebenher erledigen"): Schüttung und
+    Hopfen abwiegen, Läuterbottich vorbereiten, Nachguss aufheizen (mit spätester
+    Uhrzeit), Zubrühwasser, Messgeräte, Reinigen, Gärbehälter, Kühler, Hefe rehydrieren.
+    Offene Aufgaben werden vor dem Schritt abgefragt, bis zu dem sie erledigt sein müssen.
+  - Menüseite (☰ oder F2): Verlauf, weitere Schritte, alle; Ist-Werte, Dauern,
+    Zwischenmessungen, geplante Uhrzeiten, Nebenaufgaben. Doppelklick: erledigter Schritt
+    → Brauprotokoll, kommender Schritt → hierhin springen.
+  - Zurück und Überspringen; fehlende Messwerte bleiben leer (Abfrage "ohne Wert weiter"
+    oder "Sollwerte übernehmen").
+  - Fortsetzen nach Neustart: Laufender Schritt und Restzeit werden aus dem Protokoll
+    erkannt.
+  - Automatisch speichern nach jedem Schritt (Einstellung, Standard an; speichert alle
+    offenen Änderungen und leert den Rückgängig-Verlauf).
+  - Einstellungen (⚙): Temperaturkontrolle, Toleranz, Läuterruhe, Nachguss- und
+    Anstelltemperatur, Richtzeiten, Puffer, Rehydrierzeit, Aufheizrate, Nachguss in eigenem
+    Gefäß, Jodprobe, Nebenaufgaben an/aus.
+Brauprotokoll:
+  - Neue Zeilen "Temperatur erreicht" je Maischschritt und "Nachguss: Temperatur".
+  - Dauern mit Beginn aus dem Braumodus zeigen "Beginn – Ende".
+  - Zwischenwerte als Unterzeilen (nur Anzeige, löschen über ✕, Rückgängig möglich).
+  - "kocht ≈ hh:mm" rechnet ab dem Aufheizbeginn aus dem Braumodus, falls vorhanden.
+Keine Datenbank- und keine Berechnungsänderung (DB bleibt 2013). Neue Codes in der Tabelle
+  Messwerte: Größe 8 Beginn Aufheizen, 9 Beginn, 10 Zwischenwert (mehrere Zeilen je
+  Schritt); Schritt 200+n Hopfengabe, 300+n Zutat, 400+k Nebenaufgabe, 1000+10n+t
+  Dekoktions-Teilschritt. Das Original-Programm öffnet die DB ohnehin nicht.
+Tests: neu kbh-dump --braumodus (Schrittliste mit Zeitplan und Nebenaufgaben je Sud) und
+  --rundlauf-braumodus (Ablauf simulieren, Fortsetzen nach jedem Schritt, Zwischenwerte,
+  Entfernen exakt, künstlicher Maischplan mit Zubrühen/Dekoktion): alle OK.
+  Regressionsvergleich gegen vorher-s15-testdaten.json: nur Woche/ReifezeitDelta
+  (datumsabhängig, Referenz vom 28.11.); alle Rundlauftests und Umkehrtest OK.
+Nächste Stufe S16b: Erinnerungen für Gaben und zeitgebundene Nebenaufgaben (Leiste
+  "Als Nächstes"), Quittungen der Gaben, Rast verlängern, Vollbild, Standby-Sperre.
+
+==========================================================================================
+Stufe S16b (ext-s16b): Braumodus – Erinnerungen und Komfort
+==========================================================================================
+Braumodus:
+  - Leiste "Als Nächstes": Erinnerungen an die Hopfengaben und Zutaten beim Kochen
+    (Zugabe nach x min ab "Kocht!") und im Whirlpool (x min nach Kochende) sowie an die
+    zeitgebundenen Nebenaufgaben (Nachguss aufheizen, Zubrühwasser, Kühler einhängen, Hefe
+    rehydrieren). Je Erinnerung Uhrzeit und Restzeit; 1 min vorher orange mit Ton
+    (Vorwarnzeit einstellbar), bei Fälligkeit rot "JETZT" mit Ton alle 10 s bis "Erledigt".
+    Zwei kommende Erinnerungen späterer Schritte erscheinen grau als Vorschau.
+  - "Erledigt" speichert die Uhrzeit der Zugabe im Brauprotokoll.
+  - "+5 min" verlängert eine laufende Rast bzw. jeden Countdown (bleibt nach Neustart
+    erhalten, verschiebt den Zeitplan).
+  - Jodprobe "Nicht jodnormal: Rast +10 min": zurück in die letzte Rast, die um 10 min
+    verlängert weiterläuft.
+  - Vollbild mit F11 oder Knopf ⛶; Bildschirm und Rechner gehen während des Braumodus
+    nicht in den Standby (Windows).
+Brauprotokoll:
+  - Dekoktion: eigene Zeilen für Aufheizen und Rast/Kochen der Teilmaische.
+  - Quittierte Gaben und erledigte Nebenaufgaben mit Uhrzeit (nur Anzeige, löschen über ✕).
+Keine Datenbank- und keine Berechnungsänderung. Die Verlängerung steht im Sollwert der
+  Beginn-Zeile des Schritts.
+Tests: --braumodus gibt zusätzlich die Erinnerungen aus; --rundlauf-braumodus prüft die
+  Zeiten der Hopfengaben ab dem tatsächlichen Kochbeginn, Sortierung, Quittungen (ändern das
+  Fortsetzen nicht), Verlängerung (+10 min verschiebt den Zeitplan, Beginn bleibt) und
+  Entfernen exakt: alle OK. Regressionsvergleich: nur Woche/ReifezeitDelta (datumsabhängig);
+  alle Rundlauftests und Umkehrtest OK.
+Hinweis: S16a und S16b werden gemeinsam getestet und committet (Anwender 2026-11-29).
+
+==========================================================================================
+Stufe S17 (ext-s17): Kopie für das Original-Programm 2.6.5 (Datenbankformat 2009)
+==========================================================================================
+Einstellungen → Datenbank: Knopf "Kopie für das Original-Programm (2.6.5) speichern...".
+  - Ungespeicherte Änderungen werden vorher gespeichert (Abfrage).
+  - Warnung mit der Liste, was in der Kopie fehlt bzw. geändert wird, mit Anzahlen für die
+    aktuelle Datenbank: Messwerte aus Brauprotokoll/Braumodus, Kalibrierverlauf,
+    Hopfen-Berechnung "Mengen fest, IBU berechnet" → "Keine", Malz-/Wasser-Modi,
+    Whirlpool-Modell, Abfüllart/Zucker je Liter, Außentemperatur, Farbmalz-Zuordnung,
+    Treberaufnahme/Abkühlfaktor/Heizleistung der Anlagen, eigener Vergärungsgrad der Hefen.
+  - Dateiauswahl (Vorschlag <Name>_v2009.sqlite); die aktuelle Datenbank bleibt unverändert
+    und kann nicht überschrieben werden.
+  - Rezepte (Status Rezept) berechnet das Original-Programm nach seinen Regeln neu; gebraute
+    Sude bleiben unverändert.
+Technik: keine Änderung an der eigenen Datenbank. Kopie der gespeicherten Datei, daraus
+  werden die ab 2010 angehängten Spalten und die Tabellen Messwerte/AusruestungHistorie
+  entfernt, Version 2009. Bei einem Fehler bleibt keine Zieldatei zurück.
+Tests: Export der Testdatenbank (kbh-dump --export2009 und aus der App): gleiche Tabellen
+  und Spalten wie die Vorlage-Datenbank des Original-Programms (Branch master), alle Daten
+  unverändert außer Hopfen-Modus 2 → −1 (pruefe_export2009.py); der Core des
+  Original-Programms (aus master gebaut, orig-check) öffnet die Kopie, alle Spaltenzahlen
+  stimmen, alle 14 Sude rechnen ohne Fehler; Rückmigration auf 2013 verliert nur die
+  gelisteten Daten.
+
+------------------------------------------------------------------------------------------
+Korrekturen nach dem App-Test von S16 (2026-11-29, Bedienung per Automatisierung):
+  - "Brautag seit …" zeigte unter einer Stunde Minuten als Stunden (jetzt h:mm).
+  - Temperaturen mit Nachkommastelle (z. B. Einmaischwasser 52,5 °C statt gerundet 53 °C).
+  - Menüseite: erledigte Schritte ohne Timer ohne falsche Uhrzeit; Menüseite breiter.
+  - "Nebenher erledigen": Restzeit läuft mit, Aufheizzeiten zeitgebundener Aufgaben zählen
+    nicht als Arbeitszeit.
+  - Nach "Sud gebraut…" wird automatisch gespeichert.
+  - Einmaischen: optionales Feld "Schüttung gewogen, gesamt" (Nebenaufgabe Schüttung).
+  - Brauprotokoll: Spalte "Erfasst am" wird für "Beginn – Ende" breit genug.
+  - Zeitraffer für Tests auch im Release-Build, nur über INI ([DlgBraumodus] Zeitraffer).
+
+------------------------------------------------------------------------------------------
+Korrekturen und Ergänzungen nach dem ersten Anwendertest des Braumodus (S16c, 2026-11-29):
+  - Läuterruhe: Standard 30 min (Einstellung bis 90 min).
+  - Farbmalz zur Läuterruhe: Ist die letzte Maischplan-Zeile ein Zuschütten mit Malzen und
+    ohne Wasser, gibt es dafür keine eigene Rast mehr (kein Rühren, keine Temperatur-
+    kontrolle). Der Schritt heißt "Läuterruhe mit <Malze>": Die Malze werden aufgestreut,
+    nicht eingerührt. Die Kontaktzeit kommt aus dem Rezept (Rastdauer der Zeile), die
+    Läuterruhe dauert mindestens so lange. Die Erinnerung zum Aufstreuen kommt nach
+    (Läuterruhe − Kontaktzeit). Die tatsächliche Kontaktzeit wird im Brauprotokoll bei der
+    Maischplan-Zeile eingetragen. Abschaltbar in den Einstellungen (⚙).
+  - Nachguss ohne eigenes Heizgefäß (Warmwasser): Die Aufgabe "bereitstellen" erscheint erst
+    in der Läuterruhe, vorher kühlt das Wasser nur aus.
+  - Nebenaufgaben "Schüttung abwiegen", "Hopfen und Zutaten abwiegen" und "Hefe vorbereiten"
+    haben einen Knopf "Liste…" mit dem, was genau abzuwiegen bzw. bereitzustellen ist
+    (abhakbar).
+  - Hopfen: Fenster "Hopfen und Zutaten abwiegen" mit Stückelung. Je Gabe mit "+ weitere
+    Charge (Resthopfen)" die vorhandenen Chargen eintragen (Menge, Alpha laut Packung), dazu
+    das Alpha der Charge zum Auffüllen (vorbelegt aus dem Rohstofflager). Berechnet wird die
+    Menge, die noch abzuwiegen ist. Modus je Gabe:
+      - "Gleiche Bitterkeit (Dreisatz über Alpha)": Standard für Vorderwürze und Gaben ab
+        30 min Kochzeit.
+      - "Gleiche Menge (Aroma)": Standard für späte Gaben; das Aroma hängt an Menge und
+        Ölgehalt, nicht am Alpha.
+      - "Gleiches Aroma (Dreisatz über Öl)": wenn der Gesamtölgehalt (ml/100 g, Packung oder
+        Datenblatt) bekannt ist. Eingabe: Öl der Rezept-Charge, je Charge und der Charge zum
+        Auffüllen; unbekannt = wie die Rezept-Charge, ohne Öl der Rezept-Charge wie
+        "Gleiche Menge".
+    Erläuterung aller Modi, des Ausgleichs und zu Alpha/Öl/Alterung in einer Hinweis-Box
+    (ⓘ Erläuterung, beim Darüberfahren); Tooltips an Modus-Auswahl, Ölfeldern und Ausgleich.
+    Die dadurch geänderte Bitterkeit der Aromagaben wird über die Bittergaben ausgeglichen
+    (abschaltbar). Anzeige der Gesamtbittere Rezept → Stückelung. Die Stückelung steht danach
+    bei den Hopfen-Erinnerungen und als Bemerkung im Protokoll. Die Eingaben bleiben
+    erhalten, solange der Braumodus offen ist. Entfernt man alle Chargen, sieht die Gabe
+    wieder aus wie am Anfang.
+  - Rasten/Aufheizen/Kühlen: Knopf "Temperatur eintragen" für Messungen jederzeit, Anzeige
+    "Nächste Temperaturkontrolle hh:mm (in mm:ss)".
+  - Fehler behoben: Ein während der Rast verkürzter Kontrollabstand galt erst ab dem
+    nächsten Schritt. Jetzt gilt er sofort.
+  - Erinnerungen: Restzeiten in Minuten ("in 27 min", "fällig seit 10 min") statt mm:ss.
+    Das wurde als Uhrzeit gelesen.
+  - Wird das Kochen früher beendet, sind offene Kochgaben sofort fällig, nicht erst zur
+    ursprünglich berechneten Uhrzeit.
+Tests: Build ohne Fehler; Rundlauftest Braumodus um Farbmalz in der Läuterruhe,
+  Hopfen-Stückelung (Prüfwerte) und frühes Kochende erweitert; alle Rundlauftests und
+  Umkehrtest OK. Regressionsvergleich: nur datumsabhängige Felder; zusätzlich die
+  Messwerte deines Testbrautags. App-Test: Läuterruhe mit Farbmalz, Stückelung mit
+  Ausgleich, "Temperatur eintragen", Kontrollabstand während der Rast geändert
+  (4 → 1 min) wirkt sofort.
+  - Neustart des Braumodus: Die Abfrage "Fortsetzen?" hat drei Knöpfe:
+      - "Fortsetzen"
+      - "Von vorn, Werte behalten"
+      - "Neu beginnen, Protokoll löschen": löscht nach einer Sicherheitsabfrage alle
+        Einträge des Suds im Brauprotokoll (Messwerte, Zeiten, erledigte Nebenaufgaben und
+        Gaben; Ist-Werte zurück auf die Vorbelegung). Gespeichert wird erst mit dem nächsten
+        quittierten Schritt; bis dahin rückgängig mit Strg+Z im Hauptfenster.
+    Dasselbe gibt es auf der Menüseite (☰) als "Protokoll löschen und neu beginnen…".
+
+------------------------------------------------------------------------------------------
+Korrekturen nach dem abschließenden Anwendertest (2026-12-04):
+  - "Sollwerte übernehmen" bei "Erreichte Temperatur" (Aufheizen Hauptguss): Der Wert wurde
+    gespeichert, nach "Zurück" aber nicht angezeigt; man wurde erneut gefragt. Jetzt steht
+    der Wert wieder im Feld, und eine erneute Quittung ersetzt ihn statt einen zweiten
+    anzuhängen. Felder ohne Sollwert werden in der Abfrage genannt ("bleibt leer"); hat
+    keines der leeren Felder einen Sollwert, entfällt der Knopf "Sollwerte übernehmen".
+  - Temperaturkontrolle in Rasten: Die erste Kontrolle kam immer nach 5 min, unabhängig vom
+    eingestellten Abstand. Jetzt nach dem eingestellten Abstand, höchstens 5 min.
+  - Lauter Weckton statt des leisen Systemtons: Ablaufender Countdown und fällige
+    Erinnerungen klingeln ohne Pause, bis quittiert oder "Stumm" gedrückt wird; Messung
+    fällig und Vorwarnung geben einen kurzen Weckton. Einstellung (⚙) "Lauter Weckton"
+    (Standard an) mit Knopf "Weckton testen". Lautstärke = Windows-Lautstärke.
+  - Enter im Feld einer Temperaturmessung beendete zusätzlich die Rast (Hauptknopf war
+    Standardknopf). Jetzt trägt Enter dort nur den Wert ein. Schritte mit Countdown (Rasten,
+    Kochen, Läuterruhe, Whirlpool …) enden nie per Enter, nur per Klick auf den Hauptknopf;
+    in den übrigen Schritten löst Enter den Hauptknopf weiterhin aus.
+  - Neu: Über den Knöpfen stehen die Temperaturmessungen des aktiven Schritts mit Uhrzeit
+    ("Messungen in diesem Schritt"); in Rasten außerhalb der Toleranz rot (zu warm) bzw.
+    blau (zu kalt).
+  - Neu: Knopf "Werte ▸" in der Kopfzeile klappt rechts die Liste aller eingetragenen Werte
+    dieses Brautags aus (Eingaben der Schritte, Zwischenmessungen, Nachguss-Temperatur; mit
+    Uhrzeit, Schritt und Wert, neueste oben). Das Fenster wird dafür breiter, die
+    Hauptansicht bleibt unverändert. Korrigieren weiter über ☰ → Doppelklick.
+  - Neu: Eigener Ton für "Messung fällig" (weicher Zweiklang-Gong), damit er sich vom
+    Weckton für Rastende und Erinnerungen unterscheidet. In den Einstellungen (⚙) zwei
+    Test-Knöpfe: "Weckton testen" und "Messton testen".
+  - Strg+Z im Braumodus-Fenster wird nicht benötigt (Anwender-Entscheidung).

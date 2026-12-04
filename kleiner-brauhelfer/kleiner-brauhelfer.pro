@@ -18,6 +18,7 @@ TEMPLATE = app
 DEFINES += ORGANIZATION=\\\"$$ORGANIZATION\\\" TARGET=\\\"$$TARGET\\\" VERSION=\\\"$$VERSION\\\"
 
 win32:RC_ICONS += icon.ico
+win32:LIBS += -lwinmm
 macx:ICON = icon.icns
 
 CONFIG += c++11
@@ -56,6 +57,7 @@ SOURCES += \
     charts/chartrestextrakt.cpp \
     charts/qcustomplot.cpp \
     commands/setmesswertcommand.cpp \
+    commands/addmesswertcommand.cpp \
     commands/setmodeldatacommand.cpp \
     commands/undostack.cpp \
     dialogs/dlgabout.cpp \
@@ -63,6 +65,8 @@ SOURCES += \
     dialogs/dlgausruestung.cpp \
     dialogs/dlgbewertungen.cpp \
     dialogs/dlgbrauprotokoll.cpp \
+    dialogs/dlgbraumodus.cpp \
+    dialogs/dlghopfenabwiegen.cpp \
     dialogs/dlgbrauuebersicht.cpp \
     dialogs/dlgstatistik.cpp \
     dialogs/dlgcheckupdate.cpp \
@@ -166,6 +170,7 @@ HEADERS += \
     charts/chartrestextrakt.h \
     charts/qcustomplot.h \
     commands/setmesswertcommand.h \
+    commands/addmesswertcommand.h \
     commands/setmodeldatacommand.h \
     commands/undostack.h \
     dialogs/dlgabout.h \
@@ -174,6 +179,8 @@ HEADERS += \
     dialogs/dlgausruestung.h \
     dialogs/dlgbewertungen.h \
     dialogs/dlgbrauprotokoll.h \
+    dialogs/dlgbraumodus.h \
+    dialogs/dlghopfenabwiegen.h \
     dialogs/dlgbrauuebersicht.h \
     dialogs/dlgstatistik.h \
     dialogs/dlgcheckupdate.h \

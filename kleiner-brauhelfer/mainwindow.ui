@@ -161,6 +161,7 @@
    <addaction name="actionBrauUebersicht"/>
    <addaction name="actionStatistik"/>
    <addaction name="actionBrauprotokoll"/>
+   <addaction name="actionBraumodus"/>
    <addaction name="actionPrintout"/>
    <addaction name="actionFertigesBier"/>
    <addaction name="actionEtikett"/>
@@ -393,6 +394,23 @@
    </property>
    <property name="toolTip">
     <string>Brauprotokoll: Messwerte je Brauschritt (Soll, Ist, Abweichung) für den geladenen Sud erfassen</string>
+   </property>
+  </action>
+  <action name="actionBraumodus">
+   <property name="checkable">
+    <bool>true</bool>
+   </property>
+   <property name="enabled">
+    <bool>false</bool>
+   </property>
+   <property name="icon">
+    <iconset theme="braudaten"/>
+   </property>
+   <property name="text">
+    <string>Braumodus</string>
+   </property>
+   <property name="toolTip">
+    <string>Braumodus: Schritt für Schritt durch den Brautag mit Timern, Sollwerten und Messungen (Einträge landen im Brauprotokoll)</string>
    </property>
   </action>
   <action name="actionAusruestung">

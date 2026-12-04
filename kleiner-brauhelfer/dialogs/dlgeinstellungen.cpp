@@ -5,8 +5,15 @@
 #include <QFontDialog>
 #include <QSGRendererInterface>
 #include "settings.h"
+#include "brauhelfer.h"
+#include "datenbankexport.h"
+#include <QDir>
+#include <QFileInfo>
+#include <QMessageBox>
+#include <QPushButton>
 
 extern Settings* gSettings;
+extern Brauhelfer* bh;
 
 DlgEinstellungen* DlgEinstellungen::Dialog = nullptr;
 
@@ -85,6 +92,65 @@ void DlgEinstellungen::on_btnDatabase_clicked()
     {
         gSettings->setDatabasePath(databasePath);
     }
+}
+
+void DlgEinstellungen::on_btnExport2009_clicked()
+{
+    // ext-s17: Kopie im Format 2009 fuer das Original-Programm 2.6.5; Grundlage ist die gespeicherte Datei
+    if (!bh->isConnectedDatabase())
+        return;
+    if (bh->isDirty())
+    {
+        if (QMessageBox::question(this, tr("Ungespeicherte Änderungen"),
+                                  tr("Für die Kopie wird die gespeicherte Datenbank verwendet. Änderungen jetzt speichern?"),
+                                  QMessageBox::Save | QMessageBox::Cancel) != QMessageBox::Save)
+            return;
+        QAction *speichern = parentWidget() ? parentWidget()->findChild<QAction*>(QStringLiteral("actionSpeichern")) : nullptr;
+        if (speichern)
+            speichern->trigger();
+        else
+            bh->save();
+        if (bh->isDirty())
+            return;
+    }
+    const QString quelle = bh->databasePath();
+    QString fehler;
+    const QStringList verluste = DatenbankExport::verluste(quelle, &fehler);
+    if (!fehler.isEmpty())
+    {
+        QMessageBox::critical(this, tr("Kopie für 2.6.5"), fehler);
+        return;
+    }
+    QMessageBox box(QMessageBox::Warning, tr("Kopie für das Original-Programm 2.6.5"),
+                    tr("Es wird eine Kopie im alten Datenbankformat (Version 2009) gespeichert. Die aktuelle Datenbank bleibt unverändert.\n\n"
+                       "In der Kopie fehlen alle Erweiterungen dieser Version. Rezepte (Status „Rezept“) berechnet das Original-Programm "
+                       "nach seinen eigenen Regeln neu; gebraute Sude bleiben unverändert.") +
+                    (verluste.isEmpty() ? QString() : QStringLiteral("\n\n") + tr("Betroffen in dieser Datenbank:") + QStringLiteral("\n• ") +
+                                                       verluste.join(QStringLiteral("\n• "))),
+                    QMessageBox::NoButton, this);
+    QPushButton *weiter = box.addButton(tr("Kopie speichern..."), QMessageBox::AcceptRole);
+    box.addButton(QMessageBox::Cancel);
+    box.exec();
+    if (box.clickedButton() != weiter)
+        return;
+    const QFileInfo info(quelle);
+    const QString vorschlag = info.absolutePath() + QStringLiteral("/") + info.completeBaseName() + QStringLiteral("_v2009.sqlite");
+    const QString ziel = QFileDialog::getSaveFileName(this, tr("Kopie für 2.6.5 speichern"), vorschlag,
+                                                      tr("Datenbank (*.sqlite);;Alle Dateien (*.*)"));
+    if (ziel.isEmpty())
+        return;
+    if (QFileInfo(ziel).absoluteFilePath() == info.absoluteFilePath())
+    {
+        QMessageBox::warning(this, tr("Kopie für 2.6.5"), tr("Die aktuelle Datenbank kann nicht überschrieben werden. Bitte einen anderen Dateinamen wählen."));
+        return;
+    }
+    QGuiApplication::setOverrideCursor(Qt::WaitCursor);
+    const bool ok = DatenbankExport::version2009(quelle, ziel, &fehler);
+    QGuiApplication::restoreOverrideCursor();
+    if (ok)
+        QMessageBox::information(this, tr("Kopie für 2.6.5"), tr("Die Kopie wurde gespeichert:\n%1").arg(QDir::toNativeSeparators(ziel)));
+    else
+        QMessageBox::critical(this, tr("Kopie für 2.6.5"), tr("Die Kopie konnte nicht gespeichert werden:\n%1").arg(fehler));
 }
 
 void DlgEinstellungen::on_cbTheme_currentIndexChanged(int index)

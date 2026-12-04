@@ -59,6 +59,8 @@ SOURCES += \
     modelmesswerte.cpp \
     modelausruestunghistorie.cpp \
     kalibrierung.cpp \
+    brauablauf.cpp \
+    datenbankexport.cpp \
     modelweiterezutaten.cpp \
     modelweiterezutatengaben.cpp \
     proxymodel.cpp \
@@ -97,6 +99,8 @@ HEADERS += \
     modelmesswerte.h \
     modelausruestunghistorie.h \
     kalibrierung.h \
+    brauablauf.h \
+    datenbankexport.h \
     modelweiterezutaten.h \
     modelweiterezutatengaben.h \
     proxymodel.h \

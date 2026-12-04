@@ -30,6 +30,11 @@ Optionen:
 - `kbh-dump <db> x --rundlauf-abfuellart`: Rundlauftest Abfüllart (ab ext-s13). Je Sud: Ableitung wie bisher (Spunden ⇒ 4, Speise ⇒ 3, sonst 1); Auswahl der abgeleiteten Art ändert nichts (Spunden ohne Schnellgärprobe nur `erg_Alkohol`); Art 1 Zucker = Vorschlag × Menge ohne Speise, Alkohol mit Verdünnung; Art 2 ohne Wert = Vorschlag, 6 g/L ⇒ 6 × Menge, Alkohol ohne Verdünnung, 0 g/L ⇒ 0; Art 5 ohne Zucker/Speise und Zuwachs; Art 4 Alkohol = Rezept bzw. Schnellgärprobe; Art 6 Zucker = fehlendes CO2 (mit/ohne Schnellgärprobe), Alkohol mit Zucker, endvergorenes Jungbier ⇒ Zucker > 0; Rückweg exakt. Exit-Code 0 bedeutet OK.
 - `compare.py --tol 1e-9 --ignore Feld1,Feld2`. `Gespeichert` wird immer ignoriert, weil `update()` das Feld bei jedem Lauf auf „jetzt“ setzt.
 
+- `kbh-dump <db> <ausgabe.txt> --braumodus`: Schrittliste, Zeitplan (Start 08:00), Nebenaufgaben und Erinnerungen je Sud als Text (ab ext-s16).
+- `kbh-dump <db> x --rundlauf-braumodus`: Braumodus simulieren – Beginn/Dauer/Eingaben je Schritt, Fortsetzen nach jedem Schritt, Zwischenwerte, Quittungen der Gaben, Verlängerung, künstlicher Maischplan mit Zubrühen/Dekoktion, Entfernen exakt (ab ext-s16). Exit-Code 0 bedeutet OK.
+- `kbh-dump <db> <ziel.sqlite> --export2009`: Kopie im Datenbankformat 2009 für das Original-Programm schreiben und die Verluste ausgeben (ab ext-s17). Prüfen mit `py -3.10 tools\regression\pruefe_export2009.py <ziel.sqlite> <db> <referenz.sqlite>`; Referenz = Vorlage des Originals: `git show master:kleiner-brauhelfer/data/kb_daten.sqlite > referenz.sqlite` (in cmd, nicht PowerShell). Erwartet: gleiche Tabellen/Spalten wie die Referenz, alle Daten wie in der Quelle, einzige Änderung Hopfen-Modus 2 → −1.
+- `build-win64\bin\orig-check.exe <db>` (falls vorhanden, gebaut aus dem Core von `master` in einem temporären Worktree): öffnet eine Datenbank mit dem Core des Original-Programms 2.6.5 und prüft Version, Spaltenzahlen aller Modelle und die Neuberechnung aller Sude.
+
 ## Hinweise
 - `deployment\win\64bit\deploy.cmd` löscht `kleiner-brauhelfer-core.lib` aus `build-win64\bin`. Deshalb baut `build.cmd` den Core selbst in `build-win64\tools-regression`.
 - Die Testdatenbank und die Dumps enthalten persönliche Daten und werden nicht committet (`Testdatenbank/`, `build*/` stehen in `.gitignore`).

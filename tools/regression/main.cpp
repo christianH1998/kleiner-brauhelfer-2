@@ -16,6 +16,9 @@
 //   --rundlauf-farbmalz: Rundlauftest Malz-Zugabe im Maischplan (Farbausbeute, Malzanteile, Entfernen exakt, Exit 0 = OK).
 //   --rundlauf-kalibrierung: Kalibrierung der Anlagen (Median/Mittel, Ausreisser, nur gemessen, Historie, Exit 0 = OK).
 //   --rundlauf-abfuellart: Rundlauftest Abfuellart (Zucker/Speise/Alkohol je Art, Rueckweg exakt, Exit 0 = OK).
+//   --braumodus: statt Dump Schrittliste/Zeitplan/Nebenaufgaben je Sud als Text in <ausgabe> (ext-s16).
+//   --rundlauf-braumodus: Ablauf simulieren, Fortsetzen und Entfernen pruefen (ext-s16, Exit 0 = OK).
+//   --export2009: Kopie im Format 2009 nach <ausgabe> schreiben, Verluste ausgeben (ext-s17, Exit 0 = OK).
 //   --migrate: aeltere Datenbank vorher aktualisieren (auf der Kopie; mit --save auf der Datei).
 
 #include <QCoreApplication>
@@ -30,6 +33,8 @@
 #include "brauhelfer.h"
 #include "biercalc.h"
 #include "kalibrierung.h"
+#include "brauablauf.h"
+#include "datenbankexport.h"
 
 static QJsonValue toJson(const QVariant& v)
 {
@@ -1254,6 +1259,373 @@ static int rundlaufKalibrierung(Brauhelfer& bh, QTextStream& out)
     return fehler;
 }
 
+// ---- Braumodus (ext-s16) ----
+static const QDateTime braustart(QDate(2026, 1, 10), QTime(8, 0));
+
+static void entferneMesswerte(Brauhelfer& bh, const QVariant& sudId)
+{
+    ModelMesswerte* mw = bh.modelMesswerte();
+    for (int r = mw->rowCount() - 1; r >= 0; --r)
+        if (mw->data(r, ModelMesswerte::ColSudID) == sudId && !mw->data(r, ModelMesswerte::ColDeleted).toBool())
+            mw->removeRow(r);
+}
+
+// Schrittliste, Zeitplan und Nebenaufgaben je Sud ausgeben (Start 08:00, Standardeinstellungen)
+static int braumodusDump(Brauhelfer& bh, QTextStream& out)
+{
+    ModelSud* sud = bh.modelSud();
+    const Brauablauf::Einstellungen e;
+    for (int row = 0; row < sud->rowCount(); ++row)
+    {
+        const QVariant sudId = sud->data(row, ModelSud::ColID);
+        const QList<Brauablauf::Schritt> schritte = Brauablauf::erzeugen(&bh, row, e);
+        const QVector<QDateTime> plan = Brauablauf::zeitplan(schritte, &bh, sudId, 0, braustart, braustart);
+        const QList<Brauablauf::Nebenaufgabe> neben = Brauablauf::nebenaufgaben(schritte, plan, &bh, row, e);
+        out << "== Sud " << sudId.toInt() << " '" << sud->data(row, ModelSud::ColSudname).toString() << "' ("
+            << schritte.size() << " Schritte)\n";
+        for (int i = 0; i < schritte.size(); ++i)
+        {
+            const Brauablauf::Schritt& s = schritte[i];
+            QStringList soll;
+            for (const Brauablauf::Soll& x : s.soll)
+                soll << x.text + QStringLiteral(" ") + x.wert;
+            QStringList ein;
+            for (const Brauablauf::Eingabe& x : s.eingaben)
+                ein << QStringLiteral("%1/%2").arg(x.schritt).arg(x.groesse);
+            out << QStringLiteral("  %1 %2 %3 %4 %5'%6 [%7] {%8} -> %9\n")
+                       .arg(plan[i].toString(QStringLiteral("HH:mm")),
+                            Brauablauf::phaseText(s.phase).leftJustified(10),
+                            Brauablauf::artText(s.art).left(1),
+                            s.titel.leftJustified(34),
+                            QString::number(s.planDauer(), 'f', 0),
+                            s.fenster ? QStringLiteral(" F") : QString(),
+                            soll.join(QStringLiteral("; ")),
+                            ein.join(QStringLiteral(" ")),
+                            s.knopf);
+            for (const Brauablauf::Nebenaufgabe& n : neben)
+                if (n.fenster == i)
+                    out << QStringLiteral("        + N%1 %2 (%3 min%4%5)\n")
+                               .arg(n.k).arg(n.text).arg(n.dauer, 0, 'f', 0)
+                               .arg(n.zeitgebunden ? QStringLiteral(", ab ") + n.faellig.toString(QStringLiteral("HH:mm")) : QString(),
+                                    n.knapp ? QStringLiteral(", knapp") : QString());
+        }
+        if (!schritte.isEmpty())
+            out << "  Ende " << plan.last().addSecs(qRound64(schritte.last().planDauer() * 60)).toString(QStringLiteral("HH:mm")) << "\n";
+        for (const Brauablauf::Ereignis& ev : Brauablauf::ereignisse(schritte, plan, neben, &bh, row))
+            out << QStringLiteral("  ! %1 %2 (ab Schritt %3, Code %4)\n")
+                       .arg(ev.faellig.toString(QStringLiteral("HH:mm")), ev.text).arg(ev.bezug).arg(ev.schritt);
+    }
+    return 0;
+}
+
+// Ablauf simulieren: Beginn/Dauer/Eingaben je Schritt schreiben, Fortsetzen nach jedem Schritt pruefen,
+// am Ende alles entfernen -> Ist-Felder exakt wie vorher.
+static int rundlaufBraumodus(Brauhelfer& bh, QTextStream& out)
+{
+    ModelSud* sud = bh.modelSud();
+    ModelMesswerte* mw = bh.modelMesswerte();
+    const QList<int> istFelder = {ModelSud::ColWuerzemengeKochbeginn, ModelSud::ColWuerzemengeVorHopfenseihen, ModelSud::ColWuerzemengeKochende,
+                                  ModelSud::ColWuerzemengeAnstellen, ModelSud::ColSWKochbeginn, ModelSud::ColSWKochende, ModelSud::ColSWAnstellen,
+                                  ModelSud::Colerg_S_Gesamt, ModelSud::Colerg_WHauptguss, ModelSud::Colerg_WNachguss, ModelSud::ColIBU};
+    auto istStand = [&](int row) { QList<double> l; for (int c : istFelder) l.append(sud->data(row, c).toDouble()); return l; };
+    const Brauablauf::Einstellungen e;
+    int fehler = 0;
+    for (int row = 0; row < sud->rowCount(); ++row)
+    {
+        const QString name = sud->data(row, ModelSud::ColSudname).toString();
+        const QVariant sudId = sud->data(row, ModelSud::ColID);
+        QStringList probleme;
+        auto pruefe = [&](bool bedingung, const QString& text) { if (!bedingung) probleme << text; };
+        sud->setData(row, ModelSud::ColStatus, static_cast<int>(Brauhelfer::SudStatus::Rezept));
+        entferneMesswerte(bh, sudId);
+        const double sw = sud->data(row, ModelSud::ColSW).toDouble();
+        const double menge = sud->data(row, ModelSud::ColMenge).toDouble();
+        sud->setData(row, ModelSud::ColSW, sw);
+        sud->setData(row, ModelSud::ColMenge, menge);
+        const QList<double> s0 = istStand(row);
+
+        const QList<Brauablauf::Schritt> schritte = Brauablauf::erzeugen(&bh, row, e);
+        Brauablauf::Stand st = Brauablauf::fortsetzen(schritte, &bh, sudId);
+        pruefe(!st.hatProtokoll && st.aktuell == 0, QStringLiteral("Start ohne Protokoll nicht bei Schritt 0"));
+        QDateTime t = braustart;
+        int zwischen = 0;
+        for (int i = 0; i < schritte.size(); ++i)
+        {
+            const Brauablauf::Schritt& s = schritte[i];
+            if (s.hatTimer())
+            {
+                sud->setzeMesswert(row, s.beginnSchritt, s.beginnGroesse, ModelMesswerte::zeitWert(t), ModelMesswerte::MethodeUhr);
+                st = Brauablauf::fortsetzen(schritte, &bh, sudId);
+                pruefe(st.aktuell == i && st.laeuft && st.beginn == t,
+                       QStringLiteral("Schritt %1 '%2' laeuft: Fortsetzen liefert %3 (laeuft %4, seit %5)")
+                           .arg(i).arg(s.titel).arg(st.aktuell).arg(st.laeuft).arg(st.beginn.toString(Qt::ISODate)));
+            }
+            const double dauer = std::max(1.0, s.planDauer());
+            t = t.addSecs(qRound64(dauer * 60.0));
+            for (const Brauablauf::Eingabe& ein : s.eingaben)
+            {
+                const double w = ein.soll.isValid() && !ein.soll.isNull() ? ein.soll.toDouble() : 15.0;
+                if (ein.zwischenwert)
+                {
+                    mw->anhaengen(sudId, ein.schritt, w, ein.methode, t, ein.bemerkung);
+                    ++zwischen;
+                }
+                else
+                {
+                    sud->setzeMesswert(row, ein.schritt, ein.groesse, w, ein.methode);
+                }
+            }
+            if (s.dauerSchritt >= 0)
+                sud->setzeMesswert(row, s.dauerSchritt, s.dauerGroesse, static_cast<double>(qRound(dauer)), ModelMesswerte::MethodeUhr);
+            if (s.hatTimer() || s.dauerSchritt >= 0 || !s.eingaben.isEmpty())
+            {
+                st = Brauablauf::fortsetzen(schritte, &bh, sudId);
+                const int erwartet = std::min(i + 1, static_cast<int>(schritte.size()) - 1);
+                pruefe(st.aktuell == erwartet && !st.laeuft,
+                       QStringLiteral("nach Schritt %1 '%2': Fortsetzen liefert %3 statt %4 (laeuft %5)")
+                           .arg(i).arg(s.titel).arg(st.aktuell).arg(erwartet).arg(st.laeuft));
+            }
+        }
+        // Erinnerungen (ext-s16b): Zeitpunkte der Gaben aus dem tatsaechlichen Kochbeginn, Quittungen
+        {
+            const int letzter = static_cast<int>(schritte.size()) - 1;
+            const QVector<QDateTime> plan = Brauablauf::zeitplan(schritte, &bh, sudId, letzter, t, t);
+            const QList<Brauablauf::Nebenaufgabe> neben = Brauablauf::nebenaufgaben(schritte, plan, &bh, row, e);
+            const QList<Brauablauf::Ereignis> evs = Brauablauf::ereignisse(schritte, plan, neben, &bh, row);
+            int iKochen = -1;
+            for (int i = 0; i < schritte.size(); ++i)
+                if (schritte[i].id == QStringLiteral("k.kochen"))
+                    iKochen = i;
+            const QDateTime kochbeginn = iKochen >= 0 ? Brauablauf::beginn(schritte[iKochen], &bh, sudId) : QDateTime();
+            const int kochdauer = sud->data(row, ModelSud::ColKochdauer).toInt();
+            ModelHopfengaben* mh = bh.modelHopfengaben();
+            int n = 0;
+            for (int r = 0; r < mh->rowCount(); ++r)
+            {
+                if (mh->data(r, ModelHopfengaben::ColSudID) != sudId || mh->data(r, ModelHopfengaben::ColDeleted).toBool())
+                    continue;
+                const int zeit = mh->data(r, ModelHopfengaben::ColZeit).toInt();
+                const bool vwh = mh->data(r, ModelHopfengaben::ColZeitpunkt).toInt() == static_cast<int>(Brauhelfer::HopfenZeitpunkt::Vorderwuerze);
+                if (zeit > 0 && !vwh && kochbeginn.isValid())
+                {
+                    bool gefunden = false;
+                    for (const auto& ev : evs)
+                        if (ev.schritt == ModelMesswerte::SchrittHopfengabe + n)
+                            gefunden = ev.faellig == kochbeginn.addSecs(60 * std::max(0, kochdauer - zeit));
+                    pruefe(gefunden, QStringLiteral("Hopfengabe %1: Erinnerung fehlt oder falsche Zeit").arg(n));
+                }
+                ++n;
+            }
+            for (int i = 1; i < evs.size(); ++i)
+                pruefe(evs[i - 1].faellig <= evs[i].faellig, QStringLiteral("Erinnerungen nicht nach Zeit sortiert"));
+            // Kochen frueher beendet (Dauer 10 min): offene Kochgaben spaetestens zum tatsaechlichen Kochende faellig
+            if (iKochen >= 0 && kochbeginn.isValid())
+            {
+                const Brauablauf::Schritt& k = schritte[iKochen];
+                const QVariant alt = mw->wert(sudId, k.dauerSchritt, k.dauerGroesse);
+                sud->setzeMesswert(row, k.dauerSchritt, k.dauerGroesse, 10.0, ModelMesswerte::MethodeUhr);
+                for (const auto& ev : Brauablauf::ereignisse(schritte, plan, neben, &bh, row))
+                    if (ev.bezug == iKochen && ev.schritt >= ModelMesswerte::SchrittHopfengabe && ev.schritt < ModelMesswerte::SchrittZutat)
+                        pruefe(ev.faellig <= kochbeginn.addSecs(600), QStringLiteral("Hopfengabe nach fruehem Kochende nicht faellig"));
+                sud->setzeMesswert(row, k.dauerSchritt, k.dauerGroesse, alt, ModelMesswerte::MethodeUhr);
+            }
+            const int vorQuittung = Brauablauf::fortsetzen(schritte, &bh, sudId).aktuell;
+            for (const auto& ev : evs)
+            {
+                sud->setzeMesswert(row, ev.schritt, ModelMesswerte::GroesseBeginn, ModelMesswerte::zeitWert(ev.faellig), ModelMesswerte::MethodeUhr);
+                pruefe(mw->zeile(sudId, ev.schritt, ModelMesswerte::GroesseBeginn) >= 0, QStringLiteral("Quittung %1 fehlt").arg(ev.schritt));
+            }
+            st = Brauablauf::fortsetzen(schritte, &bh, sudId);
+            pruefe(st.aktuell == vorQuittung, QStringLiteral("Quittungen veraendern das Fortsetzen"));
+        }
+        // Rast verlaengern: Sollwert der Beginn-Zeile verschiebt den Zeitplan
+        for (int i = 0; i + 1 < schritte.size(); ++i)
+        {
+            if (schritte[i].art != Brauablauf::Art::Countdown)
+                continue;
+            const Brauablauf::Schritt& c = schritte[i];
+            const QDateTime b = Brauablauf::beginn(c, &bh, sudId);
+            const QVector<QDateTime> p0 = Brauablauf::zeitplan(schritte, &bh, sudId, i, b, b);
+            sud->setzeMesswert(row, c.beginnSchritt, c.beginnGroesse, ModelMesswerte::zeitWert(b), ModelMesswerte::MethodeUhr, QString(), 10.0);
+            pruefe(Brauablauf::verlaengerung(c, &bh, sudId) == 10.0, QStringLiteral("Verlaengerung nicht gespeichert"));
+            const QVector<QDateTime> p1 = Brauablauf::zeitplan(schritte, &bh, sudId, i, b, b);
+            pruefe(p0[i + 1].secsTo(p1[i + 1]) == 600, QStringLiteral("Verlaengerung verschiebt den Zeitplan nicht um 10 min"));
+            pruefe(Brauablauf::beginn(c, &bh, sudId) == b, QStringLiteral("Verlaengerung aendert den Beginn"));
+            break;
+        }
+        // Zwischenwerte: mehrere Zeilen je Schritt moeglich und eindeutig auffindbar
+        mw->anhaengen(sudId, ModelMesswerte::SchrittHauptguss, 33.0, 0, braustart.addSecs(60));
+        mw->anhaengen(sudId, ModelMesswerte::SchrittHauptguss, 44.0, 0, braustart.addSecs(120));
+        const QList<int> zw = mw->zwischenwerte(sudId, ModelMesswerte::SchrittHauptguss);
+        pruefe(zw.size() >= 2 && mw->data(zw.last(), ModelMesswerte::ColWert).toDouble() >= 0.0, QStringLiteral("Zwischenwerte fehlen"));
+        pruefe(mw->zwischenwertZeile(sudId, ModelMesswerte::SchrittHauptguss, braustart.addSecs(120)) >= 0, QStringLiteral("Zwischenwert per Zeitstempel nicht gefunden"));
+        // Eindeutigkeit der uebrigen Groessen bleibt erhalten
+        pruefe(mw->zeile(sudId, ModelMesswerte::SchrittHauptguss, ModelMesswerte::GroesseVolumen) >= 0, QStringLiteral("Hauptguss-Volumen fehlt"));
+        // Schrittliste bleibt mit Messwerten gleich lang (Messwerte aendern nur Sollzeiten)
+        pruefe(Brauablauf::erzeugen(&bh, row, e).size() == schritte.size(), QStringLiteral("Schrittliste aendert sich mit Messwerten"));
+
+        // Entfernen ueber setzeMesswert (Sud-Felder zurueck auf Vorbelegung), Rest direkt
+        for (int r = mw->rowCount() - 1; r >= 0; --r)
+        {
+            if (mw->data(r, ModelMesswerte::ColSudID) != sudId || mw->data(r, ModelMesswerte::ColDeleted).toBool())
+                continue;
+            const int schritt = mw->data(r, ModelMesswerte::ColSchritt).toInt();
+            const int groesse = mw->data(r, ModelMesswerte::ColGroesse).toInt();
+            if (groesse == ModelMesswerte::GroesseZwischenwert)
+                mw->removeRow(r);
+            else
+                sud->setzeMesswert(row, schritt, groesse, QVariant());
+        }
+        const QList<double> s1 = istStand(row);
+        for (int i = 0; i < istFelder.size(); ++i)
+            pruefe(std::fabs(s1[i] - s0[i]) <= 1e-9 * std::max(1.0, std::fabs(s0[i])),
+                   QStringLiteral("Rueckweg Feld %1: %2 statt %3").arg(sud->fieldName(istFelder[i])).arg(s1[i]).arg(s0[i]));
+        st = Brauablauf::fortsetzen(schritte, &bh, sudId);
+        pruefe(!st.hatProtokoll, QStringLiteral("nach Entfernen noch Protokoll"));
+
+        const bool ok = probleme.isEmpty();
+        if (!ok)
+            ++fehler;
+        out << (ok ? "OK    " : "FEHLER") << " Sud '" << name << "' (" << schritte.size() << " Schritte, " << zwischen << " Zwischenwerte)\n";
+        if (!ok)
+            out << "      " << probleme.join(QStringLiteral("\n      ")) << "\n";
+    }
+    // Kuenstlicher Maischplan mit Zubruehen und Dekoktion (in der Testdatenbank nicht vorhanden)
+    if (sud->rowCount() > 0)
+    {
+        QStringList probleme;
+        auto pruefe = [&](bool bedingung, const QString& text) { if (!bedingung) probleme << text; };
+        const int row = 0;
+        const QVariant sudId = sud->data(row, ModelSud::ColID);
+        ModelMaischplan* mp = bh.modelMaischplan();
+        const int vorher = Brauablauf::erzeugen(&bh, row, e).size();
+        int rZ = mp->append({{ModelMaischplan::ColSudID, sudId}, {ModelMaischplan::ColName, QStringLiteral("Test Zubruehen")}});
+        mp->setData(rZ, ModelMaischplan::ColTyp, static_cast<int>(Brauhelfer::RastTyp::Zubruehen));
+        int rD = mp->append({{ModelMaischplan::ColSudID, sudId}, {ModelMaischplan::ColName, QStringLiteral("Test Dekoktion")}});
+        mp->setData(rD, ModelMaischplan::ColTyp, static_cast<int>(Brauhelfer::RastTyp::Dekoktion));
+        mp->setData(rD, ModelMaischplan::ColDauerExtra2, 10);
+        mp->setData(rD, ModelMaischplan::ColTempExtra2, 72);
+        const QList<Brauablauf::Schritt> schritte = Brauablauf::erzeugen(&bh, row, e);
+        QStringList ids;
+        for (const auto& s : schritte)
+            ids << s.id;
+        const QString alle = ids.join(QLatin1Char(' '));
+        pruefe(alle.contains(QStringLiteral(".zubruehen")), QStringLiteral("Zubruehen fehlt"));
+        for (const QString& teil : {QStringLiteral(".ziehen"), QStringLiteral(".zw.aufheizen"), QStringLiteral(".zw.rast"),
+                                    QStringLiteral(".kochen.aufheizen"), QStringLiteral(".kochen"), QStringLiteral(".rueckgabe")})
+            pruefe(alle.contains(teil), QStringLiteral("Dekoktion-Teilschritt %1 fehlt").arg(teil));
+        pruefe(schritte.size() == vorher + 2 + 7, QStringLiteral("Schrittzahl %1 statt %2").arg(schritte.size()).arg(vorher + 9));
+        const QVector<QDateTime> plan = Brauablauf::zeitplan(schritte, &bh, sudId, 0, braustart, braustart);
+        bool zubruehWasser = false;
+        for (const auto& n : Brauablauf::nebenaufgaben(schritte, plan, &bh, row, e))
+        {
+            pruefe(n.fenster >= 0 && n.fenster < schritte.size(), QStringLiteral("Nebenaufgabe %1 ohne gueltiges Fenster").arg(n.k));
+            if (n.k >= 50 && n.zeitgebunden)
+                zubruehWasser = true;
+        }
+        pruefe(zubruehWasser, QStringLiteral("Nebenaufgabe Zubruehwasser fehlt"));
+        out << (probleme.isEmpty() ? "OK    " : "FEHLER") << " kuenstlicher Maischplan (Zubruehen, Dekoktion mit Zwischenrast)\n";
+        if (!probleme.isEmpty())
+        {
+            ++fehler;
+            out << "      " << probleme.join(QStringLiteral("\n      ")) << "\n";
+        }
+    }
+    // Farbmalz zur Laeuterruhe: letzte Maischplan-Zeile Zuschuetten mit Malzen ohne Wasser
+    {
+        QStringList probleme;
+        auto pruefe = [&](bool bedingung, const QString& text) { if (!bedingung) probleme << text; };
+        int gefunden = 0;
+        for (int row = 0; row < sud->rowCount(); ++row)
+        {
+            const QList<Brauablauf::Schritt> schritte = Brauablauf::erzeugen(&bh, row, e);
+            for (int i = 0; i < schritte.size(); ++i)
+            {
+                const Brauablauf::Schritt& s = schritte[i];
+                if (s.zugabeSchritt < 0)
+                    continue;
+                ++gefunden;
+                const int n = s.zugabeSchritt - ModelMesswerte::SchrittMaischschritt;
+                pruefe(s.id == QStringLiteral("l.ruhe"), QStringLiteral("Zugabe nicht in der Laeuterruhe"));
+                for (const auto& x : schritte)
+                    pruefe(!x.id.startsWith(QStringLiteral("m%1.").arg(n)), QStringLiteral("Farbmalz-Zeile noch als Maischschritt %1").arg(x.id));
+                pruefe(s.solldauer >= e.laeuterruhe && s.zugabeNach >= 0.0 && s.solldauer - s.zugabeNach > 0.0,
+                       QStringLiteral("Dauer %1 / Zugabe nach %2").arg(s.solldauer).arg(s.zugabeNach));
+                const QVector<QDateTime> plan = Brauablauf::zeitplan(schritte, &bh, sud->data(row, ModelSud::ColID), 0, braustart, braustart);
+                bool ev = false;
+                for (const auto& x : Brauablauf::ereignisse(schritte, plan, {}, &bh, row))
+                    if (x.schritt == s.zugabeSchritt && x.bezug == i && x.faellig == plan[i].addSecs(qRound64(s.zugabeNach * 60.0)))
+                        ev = true;
+                pruefe(ev, QStringLiteral("Erinnerung Farbmalz fehlt"));
+                Brauablauf::Einstellungen aus = e;
+                aus.farbmalzInLaeuterruhe = false;
+                bool alsRast = false;
+                for (const auto& x : Brauablauf::erzeugen(&bh, row, aus))
+                    alsRast = alsRast || x.id == QStringLiteral("m%1.zuschuetten").arg(n);
+                pruefe(alsRast, QStringLiteral("abgeschaltet: Farbmalz nicht als Zuschuetten"));
+            }
+        }
+        pruefe(gefunden > 0, QStringLiteral("kein Sud mit Farbmalz zur Laeuterruhe gefunden"));
+        out << (probleme.isEmpty() ? "OK    " : "FEHLER") << " Farbmalz in der Laeuterruhe (" << gefunden << " Sude)\n";
+        if (!probleme.isEmpty())
+        {
+            ++fehler;
+            out << "      " << probleme.join(QStringLiteral("\n      ")) << "\n";
+        }
+    }
+    // Hopfen-Stueckelung (reine Rechnung)
+    {
+        QStringList probleme;
+        auto nahe = [](double a, double b) { return std::fabs(a - b) < 1e-9; };
+        Brauablauf::Hopfenposten b;
+        b.menge = 30.0; b.alpha = 5.0; b.ibu = 20.0; b.modus = Brauablauf::StueckelungBitterkeit; b.kochgabe = true; b.alphaRest = 8.0;
+        b.chargen = {{20.0, 3.9}};
+        Brauablauf::Hopfenposten a;
+        a.menge = 40.0; a.alpha = 4.0; a.ibu = 4.0; a.modus = Brauablauf::StueckelungMenge; a.alphaRest = 6.0;
+        a.chargen = {{10.0, 2.0}};
+        QList<Brauablauf::Hopfenposten> p{b, a};
+        // ohne Ausgleich: Bitter 20 g*3,9 + x*8 = 150 -> x = 9; Aroma 30 g Rest, IBU 4*(20+180)/160 = 5
+        double d = Brauablauf::stueckeln(p, false);
+        if (!nahe(p[0].mengeRest, 9.0) || !nahe(p[0].ibuIst, 20.0))
+            probleme << QStringLiteral("Bitter: %1 g, %2 IBU").arg(p[0].mengeRest).arg(p[0].ibuIst);
+        if (!nahe(p[1].mengeRest, 30.0) || !nahe(p[1].ibuIst, 5.0) || !nahe(d, 1.0))
+            probleme << QStringLiteral("Aroma: %1 g, %2 IBU, Abweichung %3").arg(p[1].mengeRest).arg(p[1].ibuIst).arg(d);
+        // mit Ausgleich: Bitter auf 19 IBU -> Alpha-Menge 142,5 -> x = 8,0625; gesamt wie Rezept
+        d = Brauablauf::stueckeln(p, true);
+        if (!nahe(p[0].mengeRest, 8.0625) || !nahe(d, 0.0))
+            probleme << QStringLiteral("Ausgleich: %1 g, Abweichung %2").arg(p[0].mengeRest).arg(d);
+        // gleiches Aroma (Oel): Rezept 40 g mit 1,5 ml/100 g; Charge 10 g mit 1,0; Auffuellen 1,0 -> 60 - 10 = 50 g
+        {
+            Brauablauf::Hopfenposten o;
+            o.menge = 40.0; o.alpha = 4.0; o.ibu = 4.0; o.modus = Brauablauf::StueckelungOel;
+            o.oelRezept = 1.5; o.oelRest = 1.0; o.alphaRest = 4.0;
+            o.chargen = {{10.0, 4.0, 1.0}};
+            QList<Brauablauf::Hopfenposten> q{o};
+            Brauablauf::stueckeln(q, false);
+            if (!nahe(q[0].mengeRest, 50.0) || !nahe(q[0].ibuIst, 6.0))
+                probleme << QStringLiteral("Oel: %1 g, %2 IBU").arg(q[0].mengeRest).arg(q[0].ibuIst);
+            // ohne Oelangabe wie gleiche Menge
+            q[0].oelRezept = 0.0;
+            Brauablauf::stueckeln(q, false);
+            if (!nahe(q[0].mengeRest, 30.0))
+                probleme << QStringLiteral("Oel unbekannt: %1 g statt 30").arg(q[0].mengeRest);
+        }
+        // zu viel Resthopfen
+        p[0].chargen = {{50.0, 5.0}};
+        Brauablauf::stueckeln(p, false);
+        if (!p[0].zuViel || !nahe(p[0].mengeRest, 0.0))
+            probleme << QStringLiteral("zu viel nicht erkannt");
+        out << (probleme.isEmpty() ? "OK    " : "FEHLER") << " Hopfen-Stueckelung\n";
+        if (!probleme.isEmpty())
+        {
+            ++fehler;
+            out << "      " << probleme.join(QStringLiteral("\n      ")) << "\n";
+        }
+    }
+    out << (fehler == 0 ? "Rundlauftest Braumodus: alle OK\n" : QStringLiteral("Rundlauftest Braumodus: %1 Fehler\n").arg(fehler));
+    return fehler;
+}
+
 int main(int argc, char *argv[])
 {
     QCoreApplication app(argc, argv);
@@ -1306,6 +1678,22 @@ int main(int argc, char *argv[])
             err << "Datenbankversion " << bh.databaseVersion() << " != unterstuetzt "
                 << bh.databaseVersionSupported() << " (--migrate verwenden oder in der App aktualisieren).\n";
             return 1;
+        }
+
+        // Export ins Format 2009 (ext-s17): Kopie der (migrierten) Datenbank nach <ausgabe>
+        if (args.contains(QStringLiteral("--export2009")) && !save)
+        {
+            QTextStream out(stdout);
+            QString fehler;
+            const QStringList verluste = DatenbankExport::verluste(dbCopy, &fehler);
+            out << "Verluste beim Export:\n";
+            for (const QString& v : verluste)
+                out << "  - " << v << "\n";
+            const bool ok = DatenbankExport::version2009(dbCopy, jsonOut, &fehler);
+            out << (ok ? QStringLiteral("Export 2009 OK: %1\n").arg(jsonOut) : QStringLiteral("Export 2009 FEHLER: %1\n").arg(fehler));
+            out.flush();
+            bh.disconnectDatabase();
+            return ok ? 0 : 3;
         }
 
         // Spaltenpruefung (Q_ASSERT in Database::setTables greift im Release-Build nicht)
@@ -1389,6 +1777,33 @@ int main(int argc, char *argv[])
         {
             QTextStream out(stdout);
             int fehler = rundlaufProtokoll(bh, out);
+            out.flush();
+            bh.discard();
+            bh.disconnectDatabase();
+            return fehler == 0 ? 0 : 3;
+        }
+
+        if (args.contains(QStringLiteral("--braumodus")) && !save)
+        {
+            QFile f(jsonOut);
+            if (!f.open(QIODevice::WriteOnly | QIODevice::Text))
+            {
+                err << "Ausgabe nicht schreibbar: " << jsonOut << "\n";
+                return 1;
+            }
+            QTextStream out(&f);
+            out.setEncoding(QStringConverter::Utf8);
+            braumodusDump(bh, out);
+            out.flush();
+            bh.discard();
+            bh.disconnectDatabase();
+            return 0;
+        }
+
+        if (args.contains(QStringLiteral("--rundlauf-braumodus")) && !save)
+        {
+            QTextStream out(stdout);
+            int fehler = rundlaufBraumodus(bh, out);
             out.flush();
             bh.discard();
             bh.disconnectDatabase();
