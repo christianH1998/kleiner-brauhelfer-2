@@ -21,6 +21,7 @@
 //                      Vergleich mit dem bisherigen Ablauf).
 //   --rundlauf-braumodus: Ablauf simulieren, Fortsetzen und Entfernen pruefen (ext-s16, Exit 0 = OK).
 //   --rundlauf-vorbereitung: Startseite Braumodus (Behaelterzahl, Zuordnung, Warnungen, Checkliste) und Plausibilitaet (ext-s18b, Exit 0 = OK).
+//   --rundlauf-etiketten: Etikettenbogen (Raster, Startposition, Seiten, JSON) (ext-s19a, Exit 0 = OK).
 //   --rundlauf-waerme: Abkuehl-/Aufheizmodell, Kochleistung, DMS-Schaetzung, Heizleistung je Anlage (ext-s18c, Exit 0 = OK).
 //   --rundlauf-geraete: Geraete-Stueckliste, Anlagen-Felder, SudGeraete bei Kopieren/Teilen/Loeschen (ext-s18a, Exit 0 = OK).
 //   --export2009: Kopie im Format 2009 nach <ausgabe> schreiben, Verluste ausgeben (ext-s17, Exit 0 = OK).
@@ -39,6 +40,7 @@
 #include "brauhelfer.h"
 #include "biercalc.h"
 #include "kalibrierung.h"
+#include "etikettenbogen.h"
 #include "brauablauf.h"
 #include "brauvorbereitung.h"
 #include "plausibilitaet.h"
@@ -1460,6 +1462,47 @@ static int rundlaufGeraete(Brauhelfer& bh, QTextStream& out, bool migriert)
 // Startseite/Brauvorbereitung und Plausibilitaet (ext-s18b): Behaelterzahl, Zuordnung speichern/laden,
 // Warnungen, Checkliste, Wertebereiche. Alles im Speicher, am Ende verworfen.
 // ---- Rundlauftest Waermemodelle und DMS (ext-s18c) ----
+// ext-s19a: Etikettenbogen (Raster, Startposition, Seitenzahl, JSON)
+static int rundlaufEtiketten(QTextStream& out)
+{
+    int fehler = 0;
+    auto pruefe = [&](bool ok, const QString& text) {
+        if (!ok) { out << "FEHLER " << text << "\n"; ++fehler; }
+    };
+    auto nahe = [](double a, double b) { return std::fabs(a - b) < 1e-9; };
+    const QList<Etikettenbogen> liste = Etikettenbogen::mitgeliefert();
+    pruefe(!liste.isEmpty(), QStringLiteral("mitgelieferte Boegen"));
+    for (const Etikettenbogen& b : liste)
+    {
+        pruefe(b.gueltig() && b.randRechts() > -0.05 && b.randUnten() > -0.05, QStringLiteral("Bogen passt aufs Papier: ") + b.name);
+        out << b.name << ": " << b.beschreibung() << ", Rand rechts " << b.randRechts() << ", unten " << b.randUnten() << "\n";
+    }
+    const Etikettenbogen b = liste.first();   // A4 70 x 36, 3 x 8
+    pruefe(b.proBogen() == 24, QStringLiteral("70x36: 24 je Bogen"));
+    pruefe(nahe(b.randOben, 4.5) && nahe(b.randLinks, 0.0) && nahe(b.randUnten(), 4.5) && nahe(b.randRechts(), 0.0), QStringLiteral("70x36: Raender"));
+    pruefe(nahe(b.position(0).x(), 0.0) && nahe(b.position(0).y(), 4.5), QStringLiteral("Position Zelle 1"));
+    pruefe(nahe(b.position(4).x(), 70.0) && nahe(b.position(4).y(), 40.5), QStringLiteral("Position Zeile 2, Spalte 2"));
+    pruefe(nahe(b.position(23).x(), 140.0) && nahe(b.position(23).y(), 256.5), QStringLiteral("Position letzte Zelle"));
+    pruefe(b.index(2, 2) == 4 && b.zeile(4) == 2 && b.spalte(4) == 2 && b.index(8, 3) == 23, QStringLiteral("Zeile/Spalte <-> Index"));
+    pruefe(b.seiten(20, 0) == 1 && b.seiten(24, 0) == 1 && b.seiten(25, 0) == 2 && b.seiten(20, 22) == 2 && b.seiten(2, 22) == 1 && b.seiten(0, 0) == 0,
+           QStringLiteral("Seitenzahl ab Startposition"));
+    pruefe(!b.warnungen().isEmpty(), QStringLiteral("Hinweis Rand 0 mm"));
+    Etikettenbogen zuGross = b;
+    zuGross.spalten = 4;
+    pruefe(zuGross.warnungen().size() == 1 && zuGross.randRechts() < 0.0, QStringLiteral("Raster zu breit"));
+    Etikettenbogen eigen = b;
+    eigen.name = QStringLiteral("Test 70 x 36 mit Abstand");
+    eigen.abstandHor = 2.5;
+    eigen.randLinks = 2.5;
+    eigen.eigen = true;
+    const QList<Etikettenbogen> zurueck = Etikettenbogen::ausJson(Etikettenbogen::zuJson({eigen}));
+    pruefe(zurueck.size() == 1 && zurueck[0].name == eigen.name && nahe(zurueck[0].abstandHor, 2.5) && zurueck[0].spalten == 3 && zurueck[0].eigen,
+           QStringLiteral("JSON hin und zurueck"));
+    pruefe(nahe(eigen.position(2).x(), 2.5 + 2 * 72.5), QStringLiteral("Position mit Abstand"));
+    out << (fehler == 0 ? "Rundlauf Etiketten OK\n" : "Rundlauf Etiketten FEHLER\n");
+    return fehler;
+}
+
 static int rundlaufWaerme(Brauhelfer& bh, QTextStream& out)
 {
     int fehler = 0;
@@ -2239,6 +2282,16 @@ int main(int argc, char *argv[])
         {
             QTextStream out(stdout);
             int fehler = rundlaufKalibrierung(bh, out);
+            out.flush();
+            bh.discard();
+            bh.disconnectDatabase();
+            return fehler == 0 ? 0 : 3;
+        }
+
+        if (args.contains(QStringLiteral("--rundlauf-etiketten")))
+        {
+            QTextStream out(stdout);
+            int fehler = rundlaufEtiketten(out);
             out.flush();
             bh.discard();
             bh.disconnectDatabase();

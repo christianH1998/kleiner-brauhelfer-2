@@ -61,6 +61,9 @@ Optionen:
 
   Hefen: Braupartners Trockenhefe og und ug, dazu Hefegaben für alle Sude. Hopfen überall im Modus „Keine“, also Mengen fest.
 
+### `--rundlauf-etiketten` (ext-s19a)
+Prüft `Etikettenbogen`: alle mitgelieferten Bögen passen aufs Papier, Raster 70 × 36 (24 je Bogen, Ränder 4,5/0 mm, Positionen der Zellen 1, 5 und 24), Zeile/Spalte ↔ Index, Seitenzahl ab Startposition, Warnungen (Rand 0 mm, Raster zu breit), JSON hin und zurück, Position mit Abstand. Braucht keine Datenbankinhalte. Exit 0 = OK.
+
 ### `--rundlauf-waerme` (ext-s18c)
 Prüft die Wärmemodelle gegen die Werte des Konzepts (Abkühlen offen/mit Deckel, No-Chill, Whirlpoolruhe = `whirlpoolMinuten`, Abkühldauer als Umkehrung, Aufheizen mit/ohne Verlust, Kochleistung), die DMS-Fälle (±20 %), je Sud DMS-Potential/Ampel/Kochleistung, die Heizquellen-Schalter (Stand aus dem Protokoll, Leistung, Koch-Empfehlung) und den Faktor K (synthetisches Aufheizen mit 80 % der nominellen Leistung ⇒ K = 0,80). Nichts wird gespeichert. Exit 0 = OK.
 

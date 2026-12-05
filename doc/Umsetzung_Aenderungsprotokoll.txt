@@ -1349,3 +1349,35 @@ App-Test (Testdatenbank, nichts gespeichert): Startseite mit DMS-Ampel (gelb ⇒
 "offen bis 80 °C"), Heizquellen-Knöpfe (4,2 kW mit Gasbrenner + 1 Tauchsieder),
 Schaltvorgänge und "Behälter offen bis" im Brauprotokoll.
 Hinweis: Übersetzungen (translations/*.ts) sind nicht aktualisiert.
+
+
+Stufe S19a – Etiketten: Bögen, Startposition, Druckversatz                       2026-12-05
+==========================================================================================
+Grundlage: doc/claude/konzept-etiketten.md. Keine Datenbankänderung.
+Hinweis: Der Dialog "Etikett" erscheint nur, wenn das Modul "Etikett" in den Einstellungen
+(Module) eingeschaltet ist (Standard: aus).
+
+Neuer Bereich "Etikettenbogen" oben rechts im Dialog Etikett:
+  - Auswahl eines Etikettenbogens: "frei (wie bisher)" oder mitgelieferte A4-Bögen
+    70 × 36 (3 × 8), 70 × 37 (3 × 8), 70 × 42,3 (3 × 7), 105 × 37 (2 × 8), 105 × 48 (2 × 6),
+    105 × 74 (2 × 4), 210 × 297 (ganzes Blatt). Eigene Bögen über "Als eigenen Bogen
+    speichern…" (Name z. B. von der Verpackung), danach alle Maße änderbar; "Löschen".
+  - Mit Bogen werden die Etiketten im Raster ab der Papierkante gesetzt (unabhängig von den
+    Rändern des Druckers); Etikettgröße und Abstände unten gelten dann nicht.
+  - "Erstes freies Etikett" (Zeile/Spalte): Startposition auf einem angebrochenen Bogen. Sie
+    gehört zum Bogen, nicht zum Sud. Nach dem Drucken (bzw. PDF) fragt die App, ob die
+    Startposition weitergeschaltet werden soll.
+  - Druckversatz x/y in mm je Drucker zur Feinjustage.
+  - "Bogen füllen": Anzahl = freie Etiketten bis zum Bogenende.
+  - "Testbogen…": druckt nur die Umrisse aller Etiketten mit Nummer, Zeile und Spalte, zum
+    Abgleich auf Normalpapier gegen das Licht.
+  - Anzeige: "A4 · 70 × 36 mm · 3 × 8 = 24", "Druck: 20 Etiketten ab Zeile 2, Spalte 2 ⇒
+    1 Bogen", Hinweis, wenn Etiketten bis an die Papierkante reichen (Drucker drucken meist
+    erst ab 3–5 mm), und wenn die Vorlage ein anderes Seitenverhältnis hat (sie wird dann
+    unverzerrt eingepasst).
+
+Tests: neuer Test --rundlauf-etiketten (Raster 70 × 36, Positionen, Zeile/Spalte, Seiten ab
+Startposition, Warnungen, eigene Bögen); App-Test: Bogen 70 × 36, Startposition Zeile 2/
+Spalte 2 über Neustart erhalten, Testbogen und Druckvorschau mit 20 Etiketten ab Zelle 5
+(nichts gedruckt, Datenbank unverändert, INI zurückgesetzt).
+Hinweis: Übersetzungen (translations/*.ts) sind nicht aktualisiert.

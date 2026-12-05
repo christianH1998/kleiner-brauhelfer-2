@@ -4,6 +4,7 @@
 #include <QItemSelection>
 #include "dlgabstract.h"
 #include "helper/htmlhighlighter.h"
+#include "etikettenbogen.h"
 
 namespace Ui {
 class DlgEtikett;
@@ -14,6 +15,12 @@ class QPrinter;
 #endif
 
 class SudObject;
+class QComboBox;
+class QDoubleSpinBox;
+class QLabel;
+class QPushButton;
+class QSpinBox;
+class QVBoxLayout;
 
 class DlgEtikett : public DlgAbstract
 {
@@ -75,7 +82,27 @@ private:
   #ifdef QT_PRINTSUPPORT_LIB
     void loadPageLayout(QPrinter *printer);
     void savePageLayout(const QPrinter *printer);
+    // ext-s19a: Druck im Bogenraster ab Papierkante (bzw. Testbogen nur mit Zellraendern)
+    void druckenImRaster(QPrinter *printer);
+    void nachDruckFragen(int anzahl);
   #endif
+    // ext-s19a: Etikettenbogen (Raster, Startposition, Druckversatz)
+    void bogenAufbauen(QVBoxLayout *layout);
+    void bogenListeLaden();
+    void bogenEigeneSpeichern();
+    void bogenGewaehlt(int index);
+    void bogenFelderGeaendert();
+    void bogenAnzeigen();
+    void bogenKopieren();
+    void bogenLoeschen();
+    void bogenFuellen();
+    void testbogen();
+    bool rasterAktiv() const { return mBogenIndex >= 0; }
+    const Etikettenbogen &bogen() const { return mBoegen[mBogenIndex]; }
+    int startIndex() const;
+    void startSetzen(int index);
+    QString druckerName() const;
+    QPointF versatz() const;
 
 private:
     Ui::DlgEtikett *ui;
@@ -83,6 +110,28 @@ private:
     QString mTemplateFilePath;
     HtmlHighLighter* mHtmlHightLighter;
     QVariantMap mTemplateTags;
+    QList<Etikettenbogen> mBoegen;
+    int mBogenIndex = -1;
+    bool mBogenAufbau = false;
+    bool mTestbogen = false;
+    QComboBox *mCbBogen = nullptr;
+    QPushButton *mBtnBogenKopieren = nullptr;
+    QPushButton *mBtnBogenLoeschen = nullptr;
+    QWidget *mBogenFelder = nullptr;
+    QDoubleSpinBox *mSbBogenBreite = nullptr;
+    QDoubleSpinBox *mSbBogenHoehe = nullptr;
+    QSpinBox *mSbSpalten = nullptr;
+    QSpinBox *mSbZeilen = nullptr;
+    QDoubleSpinBox *mSbRandOben = nullptr;
+    QDoubleSpinBox *mSbRandLinks = nullptr;
+    QDoubleSpinBox *mSbBogenAbstandHor = nullptr;
+    QDoubleSpinBox *mSbBogenAbstandVert = nullptr;
+    QSpinBox *mSbStartZeile = nullptr;
+    QSpinBox *mSbStartSpalte = nullptr;
+    QDoubleSpinBox *mSbVersatzX = nullptr;
+    QDoubleSpinBox *mSbVersatzY = nullptr;
+    QLabel *mLblVersatz = nullptr;
+    QLabel *mLblBogenInfo = nullptr;
 };
 
 #endif // DLGETIKETT_H

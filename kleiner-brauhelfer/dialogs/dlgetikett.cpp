@@ -13,6 +13,15 @@
 #include <QDesktopServices>
 #include <QJsonDocument>
 #include <QColorDialog>
+#include <QComboBox>
+#include <QDoubleSpinBox>
+#include <QFormLayout>
+#include <QGroupBox>
+#include <QInputDialog>
+#include <QLabel>
+#include <QPushButton>
+#include <QSpinBox>
+#include <QVBoxLayout>
 #include "brauhelfer.h"
 #include "settings.h"
 #include "templatetags.h"
@@ -90,6 +99,8 @@ DlgEtikett::DlgEtikett(QWidget *parent) :
     connect(proxyModel, &ProxyModel::rowsRemoved, this, &DlgEtikett::onFilterChanged);
 
     on_cbEditMode_clicked(ui->cbEditMode->isChecked());
+
+    bogenAufbauen(ui->verticalLayout);
 
     ui->table->selectRow(0);
     updateAll();
@@ -479,6 +490,11 @@ void DlgEtikett::on_btnExport_clicked()
 
 void DlgEtikett::onPrinterPaintRequested(QPrinter *printer)
 {
+    if (rasterAktiv() || mTestbogen)
+    {
+        druckenImRaster(printer);
+        return;
+    }
     QWidget* parent = qobject_cast<QWidget*>(sender());
     if(parent)
         parent->setEnabled(false);
@@ -587,6 +603,16 @@ void DlgEtikett::onPrinterPaintRequested(QPrinter *printer)
 
 void DlgEtikett::loadPageLayout(QPrinter* printer)
 {
+    if (rasterAktiv())
+    {
+        // ext-s19a: Bogenraster ab Papierkante, Raender des Druckers spielen keine Rolle
+        QPageLayout layout(QPageSize(QSizeF(bogen().papierBreite, bogen().papierHoehe), QPageSize::Millimeter),
+                           QPageLayout::Portrait, QMarginsF(0, 0, 0, 0), QPageLayout::Millimeter);
+        layout.setMode(QPageLayout::FullPageMode);
+        printer->setPageLayout(layout);
+        printer->setFullPage(true);
+        return;
+    }
     QPageLayout layout;
     QMarginsF margins(data(ModelEtiketten::ColRandLinks).toDouble(),
                       data(ModelEtiketten::ColRandOben).toDouble(),
@@ -600,6 +626,8 @@ void DlgEtikett::loadPageLayout(QPrinter* printer)
 
 void DlgEtikett::savePageLayout(const QPrinter *printer)
 {
+    if (rasterAktiv())
+        return;
     QPageLayout layout = printer->pageLayout();
     QPageSize pageSize = layout.pageSize();
     if (pageSize.id() == QPageSize::Custom)
@@ -631,11 +659,14 @@ void DlgEtikett::printPreview()
     printer.setOutputFormat(QPrinter::NativeFormat);
     QPrintPreviewDialog dlg(&printer, this);
     connect(&dlg, &QPrintPreviewDialog::paintRequested, this, &DlgEtikett::onPrinterPaintRequested);
-    dlg.exec();
+    const bool gedruckt = dlg.exec() == QDialog::Accepted;
     savePageLayout(&printer);
     gSettings->beginGroup("General");
     gSettings->setValue("DefaultPrinterEtikette", printer.printerName());
     gSettings->endGroup();
+    bogenAnzeigen();
+    if (gedruckt && !mTestbogen)
+        nachDruckFragen(ui->tbAnzahl->value());
   #endif
 }
 
@@ -666,6 +697,8 @@ void DlgEtikett::toPdf()
         QDesktopServices::openUrl(QUrl::fromLocalFile(fileName));
     }
     gSettings->endGroup();
+    if (!fileName.isEmpty())
+        nachDruckFragen(ui->tbAnzahl->value());
   #endif
 }
 
@@ -695,6 +728,7 @@ void DlgEtikett::updateValues()
         }
     }
     ui->scrollArea->setEnabled(ui->cbAuswahl->currentIndex() != 0);
+    bogenAnzeigen();
     if (!ui->tbAnzahl->hasFocus())
         ui->tbAnzahl->setValue(data(ModelEtiketten::ColAnzahl).toInt());
     if (!ui->tbLabelBreite->hasFocus())
@@ -812,3 +846,513 @@ void DlgEtikett::on_tbFilter_textChanged(const QString &pattern)
 {
     static_cast<ProxyModelSud*>(ui->table->model())->setFilterText(pattern);
 }
+
+// ---------------------------------------------------------------------------------------------
+// ext-s19a: Etikettenbogen
+
+static const char *GruppeEtikett = "DlgEtikett";
+
+void DlgEtikett::bogenAufbauen(QVBoxLayout *layout)
+{
+    QGroupBox *box = new QGroupBox(tr("Etikettenbogen"), ui->scrollAreaWidgetContents);
+    box->setToolTip(tr("Vorgestanzte Etiketten auf einem Blatt: Das Raster wird ab der Papierkante gesetzt, "
+                       "unabhängig von den Rändern des Druckers. „frei“ = bisheriges Verhalten mit Etikettgröße und Abständen unten."));
+    QVBoxLayout *v = new QVBoxLayout(box);
+    mCbBogen = new QComboBox(box);
+    v->addWidget(mCbBogen);
+    QHBoxLayout *knoepfe = new QHBoxLayout();
+    mBtnBogenKopieren = new QPushButton(tr("Als eigenen Bogen speichern…"), box);
+    mBtnBogenKopieren->setToolTip(tr("Speichert die Werte unter einem eigenen Namen; eigene Bögen sind änderbar."));
+    mBtnBogenLoeschen = new QPushButton(tr("Löschen"), box);
+    knoepfe->addWidget(mBtnBogenKopieren);
+    knoepfe->addWidget(mBtnBogenLoeschen);
+    v->addLayout(knoepfe);
+
+    mBogenFelder = new QWidget(box);
+    QFormLayout *f = new QFormLayout(mBogenFelder);
+    f->setContentsMargins(0, 0, 0, 0);
+    auto mm = [&](double max, int dez = 1) {
+        QDoubleSpinBox *s = new QDoubleSpinBox(mBogenFelder);
+        s->setRange(0.0, max);
+        s->setDecimals(dez);
+        s->setSingleStep(0.5);
+        s->setSuffix(QStringLiteral(" mm"));
+        s->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+        connect(s, &QDoubleSpinBox::valueChanged, this, &DlgEtikett::bogenFelderGeaendert);
+        return s;
+    };
+    auto anzahl = [&](int max) {
+        QSpinBox *s = new QSpinBox(mBogenFelder);
+        s->setRange(1, max);
+        s->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+        connect(s, &QSpinBox::valueChanged, this, &DlgEtikett::bogenFelderGeaendert);
+        return s;
+    };
+    mSbBogenBreite = mm(1000.0, 2);
+    mSbBogenHoehe = mm(1000.0, 2);
+    mSbSpalten = anzahl(50);
+    mSbZeilen = anzahl(100);
+    mSbRandOben = mm(500.0, 2);
+    mSbRandLinks = mm(500.0, 2);
+    mSbBogenAbstandHor = mm(100.0, 2);
+    mSbBogenAbstandVert = mm(100.0, 2);
+    f->addRow(tr("Etikett Breite"), mSbBogenBreite);
+    f->addRow(tr("Etikett Höhe"), mSbBogenHoehe);
+    f->addRow(tr("Spalten"), mSbSpalten);
+    f->addRow(tr("Zeilen"), mSbZeilen);
+    f->addRow(tr("Rand oben"), mSbRandOben);
+    f->addRow(tr("Rand links"), mSbRandLinks);
+    f->addRow(tr("Abstand horizontal"), mSbBogenAbstandHor);
+    f->addRow(tr("Abstand vertikal"), mSbBogenAbstandVert);
+    mSbBogenAbstandHor->setToolTip(tr("Abstand zwischen zwei Etiketten = Rasterabstand (Mitte zu Mitte) − Breite; laut Verpackung."));
+    mSbRandOben->setToolTip(tr("Abstand von der oberen Papierkante bis zum ersten Etikett."));
+    v->addWidget(mBogenFelder);
+
+    QFormLayout *s = new QFormLayout();
+    QHBoxLayout *start = new QHBoxLayout();
+    mSbStartZeile = new QSpinBox(box);
+    mSbStartSpalte = new QSpinBox(box);
+    start->addWidget(new QLabel(tr("Zeile"), box));
+    start->addWidget(mSbStartZeile);
+    start->addWidget(new QLabel(tr("Spalte"), box));
+    start->addWidget(mSbStartSpalte);
+    s->addRow(tr("Erstes freies Etikett"), start);
+    const QString tipStart = tr("Startposition auf einem angebrochenen Bogen. Sie gehört zum Bogen, nicht zum Sud, "
+                                "und wird nach dem Drucken auf Wunsch weitergeschaltet.");
+    mSbStartZeile->setToolTip(tipStart);
+    mSbStartSpalte->setToolTip(tipStart);
+    connect(mSbStartZeile, &QSpinBox::valueChanged, this, [this]() {
+        if (!mBogenAufbau && rasterAktiv())
+            startSetzen(bogen().index(mSbStartZeile->value(), mSbStartSpalte->value()));
+    });
+    connect(mSbStartSpalte, &QSpinBox::valueChanged, this, [this]() {
+        if (!mBogenAufbau && rasterAktiv())
+            startSetzen(bogen().index(mSbStartZeile->value(), mSbStartSpalte->value()));
+    });
+    QHBoxLayout *versatz = new QHBoxLayout();
+    mSbVersatzX = new QDoubleSpinBox(box);
+    mSbVersatzY = new QDoubleSpinBox(box);
+    for (QDoubleSpinBox *sb : {mSbVersatzX, mSbVersatzY})
+    {
+        sb->setRange(-20.0, 20.0);
+        sb->setDecimals(1);
+        sb->setSingleStep(0.5);
+        sb->setSuffix(QStringLiteral(" mm"));
+        sb->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+        sb->setToolTip(tr("Feinjustage für den Drucker: positiv = nach rechts bzw. unten. Mit einem Testbogen auf Normalpapier ermitteln."));
+        connect(sb, &QDoubleSpinBox::valueChanged, this, [this]() {
+            if (mBogenAufbau)
+                return;
+            gSettings->setValueInGroup(GruppeEtikett, QStringLiteral("Versatz/") + druckerName(),
+                                       QStringLiteral("%1;%2").arg(mSbVersatzX->value()).arg(mSbVersatzY->value()));
+        });
+    }
+    versatz->addWidget(new QLabel(QStringLiteral("x"), box));
+    versatz->addWidget(mSbVersatzX);
+    versatz->addWidget(new QLabel(QStringLiteral("y"), box));
+    versatz->addWidget(mSbVersatzY);
+    s->addRow(tr("Druckversatz"), versatz);
+    v->addLayout(s);
+    mLblVersatz = new QLabel(box);
+    mLblVersatz->setWordWrap(true);
+    v->addWidget(mLblVersatz);
+
+    QHBoxLayout *aktionen = new QHBoxLayout();
+    QPushButton *fuellen = new QPushButton(tr("Bogen füllen"), box);
+    fuellen->setToolTip(tr("Anzahl = freie Etiketten ab der Startposition bis zum Ende des Bogens."));
+    QPushButton *test = new QPushButton(tr("Testbogen…"), box);
+    test->setToolTip(tr("Druckt nur die Umrisse aller Etiketten mit Nummer. Auf Normalpapier drucken, gegen das Licht "
+                        "auf den Etikettenbogen legen und bei Bedarf den Druckversatz anpassen."));
+    aktionen->addWidget(fuellen);
+    aktionen->addWidget(test);
+    v->addLayout(aktionen);
+    connect(fuellen, &QPushButton::clicked, this, &DlgEtikett::bogenFuellen);
+    connect(test, &QPushButton::clicked, this, &DlgEtikett::testbogen);
+
+    mLblBogenInfo = new QLabel(box);
+    mLblBogenInfo->setWordWrap(true);
+    mLblBogenInfo->setTextFormat(Qt::RichText);
+    v->addWidget(mLblBogenInfo);
+
+    layout->insertWidget(0, box);
+
+    connect(mCbBogen, &QComboBox::activated, this, &DlgEtikett::bogenGewaehlt);
+    connect(mBtnBogenKopieren, &QPushButton::clicked, this, &DlgEtikett::bogenKopieren);
+    connect(mBtnBogenLoeschen, &QPushButton::clicked, this, &DlgEtikett::bogenLoeschen);
+    bogenListeLaden();
+}
+
+void DlgEtikett::bogenListeLaden()
+{
+    mBoegen = Etikettenbogen::mitgeliefert();
+    mBoegen.append(Etikettenbogen::ausJson(gSettings->valueInGroup(GruppeEtikett, "BoegenEigen").toString()));
+    const QString aktiv = gSettings->valueInGroup(GruppeEtikett, "Bogen").toString();
+    mBogenIndex = -1;
+    mBogenAufbau = true;
+    mCbBogen->clear();
+    mCbBogen->addItem(tr("frei (wie bisher, ohne Bogenraster)"));
+    for (int i = 0; i < mBoegen.size(); ++i)
+    {
+        mCbBogen->addItem((mBoegen[i].eigen ? tr("Eigener: %1") : QStringLiteral("%1")).arg(mBoegen[i].name), i);
+        if (mBoegen[i].name == aktiv)
+            mBogenIndex = i;
+    }
+    mCbBogen->setCurrentIndex(mBogenIndex + 1);
+    mBogenAufbau = false;
+    bogenAnzeigen();
+}
+
+void DlgEtikett::bogenEigeneSpeichern()
+{
+    QList<Etikettenbogen> eigene;
+    for (const Etikettenbogen &b : std::as_const(mBoegen))
+        if (b.eigen)
+            eigene.append(b);
+    gSettings->setValueInGroup(GruppeEtikett, "BoegenEigen", Etikettenbogen::zuJson(eigene));
+}
+
+void DlgEtikett::bogenGewaehlt(int index)
+{
+    mBogenIndex = index - 1;
+    gSettings->setValueInGroup(GruppeEtikett, "Bogen", rasterAktiv() ? bogen().name : QString());
+    bogenAnzeigen();
+}
+
+void DlgEtikett::bogenFelderGeaendert()
+{
+    if (mBogenAufbau || !rasterAktiv() || !bogen().eigen)
+        return;
+    Etikettenbogen &b = mBoegen[mBogenIndex];
+    b.breite = mSbBogenBreite->value();
+    b.hoehe = mSbBogenHoehe->value();
+    b.spalten = mSbSpalten->value();
+    b.zeilen = mSbZeilen->value();
+    b.randOben = mSbRandOben->value();
+    b.randLinks = mSbRandLinks->value();
+    b.abstandHor = mSbBogenAbstandHor->value();
+    b.abstandVert = mSbBogenAbstandVert->value();
+    bogenEigeneSpeichern();
+    bogenAnzeigen();
+}
+
+void DlgEtikett::bogenKopieren()
+{
+    Etikettenbogen neu = rasterAktiv() ? bogen() : Etikettenbogen();
+    if (!rasterAktiv())
+    {
+        // aus den bisherigen Werten des Suds
+        neu.breite = ui->tbLabelBreite->value();
+        neu.hoehe = ui->tbLabelHoehe->value();
+        neu.abstandHor = ui->tbAbstandHor->value();
+        neu.abstandVert = ui->tbAbstandVert->value();
+        neu.randOben = data(ModelEtiketten::ColRandOben).toDouble();
+        neu.randLinks = data(ModelEtiketten::ColRandLinks).toDouble();
+        neu.spalten = qMax(1, static_cast<int>((neu.papierBreite - neu.randLinks + neu.abstandHor) / qMax(1.0, neu.breite + neu.abstandHor)));
+        neu.zeilen = qMax(1, static_cast<int>((neu.papierHoehe - neu.randOben + neu.abstandVert) / qMax(1.0, neu.hoehe + neu.abstandVert)));
+    }
+    bool ok = false;
+    const QString name = QInputDialog::getText(this, tr("Eigener Etikettenbogen"),
+                                               tr("Name, z. B. Hersteller und Artikelnummer von der Verpackung:"),
+                                               QLineEdit::Normal, rasterAktiv() ? tr("%1 (eigen)").arg(bogen().name) : QString(), &ok).trimmed();
+    if (!ok || name.isEmpty())
+        return;
+    for (const Etikettenbogen &b : std::as_const(mBoegen))
+    {
+        if (b.name == name)
+        {
+            QMessageBox::warning(this, windowTitle(), tr("Einen Bogen mit diesem Namen gibt es schon."));
+            return;
+        }
+    }
+    neu.name = name;
+    neu.eigen = true;
+    mBoegen.append(neu);
+    bogenEigeneSpeichern();
+    gSettings->setValueInGroup(GruppeEtikett, "Bogen", name);
+    bogenListeLaden();
+}
+
+void DlgEtikett::bogenLoeschen()
+{
+    if (!rasterAktiv() || !bogen().eigen)
+        return;
+    if (QMessageBox::question(this, windowTitle(), tr("Eigenen Bogen „%1“ löschen?").arg(bogen().name)) != QMessageBox::Yes)
+        return;
+    mBoegen.removeAt(mBogenIndex);
+    bogenEigeneSpeichern();
+    gSettings->setValueInGroup(GruppeEtikett, "Bogen", QString());
+    bogenListeLaden();
+}
+
+int DlgEtikett::startIndex() const
+{
+    if (!rasterAktiv())
+        return 0;
+    const int n = bogen().proBogen();
+    const int i = gSettings->valueInGroup(GruppeEtikett, QStringLiteral("Start/") + bogen().name, 0).toInt();
+    return n > 0 ? qBound(0, i, n - 1) : 0;
+}
+
+void DlgEtikett::startSetzen(int index)
+{
+    if (!rasterAktiv())
+        return;
+    const int n = bogen().proBogen();
+    gSettings->setValueInGroup(GruppeEtikett, QStringLiteral("Start/") + bogen().name, n > 0 ? ((index % n) + n) % n : 0);
+    bogenAnzeigen();
+}
+
+QString DlgEtikett::druckerName() const
+{
+    QString name = gSettings->valueInGroup("General", "DefaultPrinterEtikette").toString();
+  #ifdef QT_PRINTSUPPORT_LIB
+    if (name.isEmpty())
+        name = QPrinterInfo::defaultPrinterName();
+  #endif
+    return name.isEmpty() ? tr("Standarddrucker") : name;
+}
+
+QPointF DlgEtikett::versatz() const
+{
+    const QStringList t = gSettings->valueInGroup(GruppeEtikett, QStringLiteral("Versatz/") + druckerName()).toString().split(';');
+    if (t.size() != 2)
+        return QPointF();
+    return QPointF(t[0].toDouble(), t[1].toDouble());
+}
+
+void DlgEtikett::bogenAnzeigen()
+{
+    if (!mCbBogen)
+        return;
+    mBogenAufbau = true;
+    const bool raster = rasterAktiv();
+    const bool eigen = raster && bogen().eigen;
+    mCbBogen->setCurrentIndex(mBogenIndex + 1);
+    mBogenFelder->setVisible(raster);
+    mBogenFelder->setEnabled(eigen);
+    mBogenFelder->setToolTip(raster && !eigen ? tr("Mitgelieferter Bogen: zum Ändern „Als eigenen Bogen speichern…“.") : QString());
+    mBtnBogenLoeschen->setEnabled(eigen);
+    ui->groupBox_4->setEnabled(!raster);
+    ui->groupBox_2->setEnabled(!raster);
+    ui->groupBox_4->setToolTip(raster ? tr("Im Bogenraster gelten die Maße des Bogens.") : QString());
+    ui->groupBox_2->setToolTip(ui->groupBox_4->toolTip());
+    mSbStartZeile->setEnabled(raster);
+    mSbStartSpalte->setEnabled(raster);
+    const QPointF vs = versatz();
+    mSbVersatzX->setValue(vs.x());
+    mSbVersatzY->setValue(vs.y());
+    mLblVersatz->setText(tr("Druckversatz gilt für: %1").arg(druckerName()));
+    if (!raster)
+    {
+        mLblBogenInfo->setText(tr("Etiketten werden wie bisher ab dem bedruckbaren Bereich gesetzt."));
+        mBogenAufbau = false;
+        return;
+    }
+    const Etikettenbogen &b = bogen();
+    mSbBogenBreite->setValue(b.breite);
+    mSbBogenHoehe->setValue(b.hoehe);
+    mSbSpalten->setValue(b.spalten);
+    mSbZeilen->setValue(b.zeilen);
+    mSbRandOben->setValue(b.randOben);
+    mSbRandLinks->setValue(b.randLinks);
+    mSbBogenAbstandHor->setValue(b.abstandHor);
+    mSbBogenAbstandVert->setValue(b.abstandVert);
+    const int start = startIndex();
+    mSbStartZeile->setRange(1, qMax(1, b.zeilen));
+    mSbStartSpalte->setRange(1, qMax(1, b.spalten));
+    mSbStartZeile->setValue(b.zeile(start));
+    mSbStartSpalte->setValue(b.spalte(start));
+    const int anzahl = ui->tbAnzahl->value();
+    const int seiten = b.seiten(anzahl, start);
+    QString info = QStringLiteral("<b>%1</b><br/>").arg(b.beschreibung().toHtmlEscaped());
+    info += (anzahl == 1 ? tr("Druck: 1 Etikett") : tr("Druck: %1 Etiketten").arg(anzahl)) + QStringLiteral(" ")
+            + tr("ab Zeile %1, Spalte %2").arg(b.zeile(start)).arg(b.spalte(start)) + QStringLiteral(" ⇒ ")
+            + (seiten == 1 ? tr("1 Bogen") : tr("%1 Bögen").arg(seiten));
+    // Seitenverhaeltnis der Vorlage gegen das Etikett
+    const QRectF vb = ui->viewSvg->viewBoxF();
+    if (!mTemplateFilePath.isEmpty() && vb.width() > 0.0 && vb.height() > 0.0 && b.hoehe > 0.0)
+    {
+        const double v = (vb.width() / vb.height()) / (b.breite / b.hoehe);
+        if (v > 1.05 || v < 0.95)
+            info += QStringLiteral("<br/><span style='color:#c06000;'>⚠ %1</span>")
+                        .arg(tr("Die Vorlage hat ein anderes Seitenverhältnis (%1 × %2) als das Etikett; sie wird unverzerrt eingepasst. "
+                                "Besser eine Vorlage in Etikettgröße verwenden.")
+                                 .arg(QLocale().toString(vb.width(), 'f', 0), QLocale().toString(vb.height(), 'f', 0)).toHtmlEscaped());
+    }
+    const QStringList w = b.warnungen();
+    for (const QString &s : w)
+        info += QStringLiteral("<br/><span style='color:#c06000;'>⚠ %1</span>").arg(s.toHtmlEscaped());
+    mLblBogenInfo->setText(info);
+    mBogenAufbau = false;
+}
+
+void DlgEtikett::bogenFuellen()
+{
+    if (!rasterAktiv())
+        return;
+    const int frei = bogen().proBogen() - startIndex();
+    if (frei > 0 && mSud->modelEtiketten()->rowCount() > 0)
+    {
+        setData(ModelEtiketten::ColAnzahl, frei);
+        updateValues();
+    }
+}
+
+void DlgEtikett::testbogen()
+{
+    if (!rasterAktiv())
+    {
+        QMessageBox::information(this, windowTitle(), tr("Bitte zuerst einen Etikettenbogen wählen."));
+        return;
+    }
+    mTestbogen = true;
+    printPreview();
+    mTestbogen = false;
+}
+
+#ifdef QT_PRINTSUPPORT_LIB
+void DlgEtikett::druckenImRaster(QPrinter *printer)
+{
+    if (!rasterAktiv())
+        return;
+    const Etikettenbogen b = bogen();
+    if (!b.gueltig())
+        return;
+    QWidget* parent = qobject_cast<QWidget*>(sender());
+    if (parent)
+        parent->setEnabled(false);
+
+    const QPointF vs = versatz();
+    const int n = b.proBogen();
+    const int anzahl = mTestbogen ? n : ui->tbAnzahl->value();
+    const int start = mTestbogen ? 0 : startIndex();
+
+    QString svg_template;
+    if (!mTestbogen)
+    {
+        QFile file(mTemplateFilePath);
+        if (!file.open(QIODevice::ReadOnly | QIODevice::Text))
+        {
+            if (parent)
+                parent->setEnabled(true);
+            return;
+        }
+        svg_template = file.readAll();
+        file.close();
+    }
+    const QString currentPath = QDir::currentPath();
+    if (!mTestbogen)
+        QDir::setCurrent(QFileInfo(mTemplateFilePath).absolutePath());
+
+    SvgView svgView;
+    Mustache::Renderer mustacheRenderer;
+    mTemplateTags[QStringLiteral("N")] = anzahl;
+    const bool constSvg = !svg_template.contains(QStringLiteral("{{n}}"));
+    if (!mTestbogen && constSvg)
+    {
+        Mustache::QtVariantContext context(mTemplateTags);
+        svgView.load(mustacheRenderer.render(svg_template, &context).toUtf8());
+    }
+
+    QPainter painter(printer);
+    // Koordinaten in mm ab Papierkante (Vollseite)
+    const QRectF seite = printer->pageLayout().fullRectPixels(printer->resolution());
+    const double pxProMm = seite.width() / b.papierBreite;
+    painter.scale(pxProMm, pxProMm);
+    const QColor bgColor = data(ModelEtiketten::ColHintergrundfarbe).toUInt();
+    QPen umriss(Qt::darkRed, 0.2, Qt::DashLine);
+    QFont schrift = painter.font();
+    schrift.setPointSizeF(9.0);
+
+    // Vorlage unverzerrt und zentriert in die Zelle einpassen
+    auto einpassen = [&svgView](const QRectF &ziel) {
+        const QRectF vb = svgView.renderer() ? svgView.renderer()->viewBoxF() : QRectF();
+        if (vb.width() <= 0.0 || vb.height() <= 0.0)
+            return ziel;
+        const QSizeF s = vb.size().scaled(ziel.size(), Qt::KeepAspectRatio);
+        return QRectF(ziel.x() + (ziel.width() - s.width()) / 2.0, ziel.y() + (ziel.height() - s.height()) / 2.0, s.width(), s.height());
+    };
+
+    int zelle = start;
+    for (int i = 0; i < anzahl; ++i, ++zelle)
+    {
+        if (zelle >= n)
+        {
+            printer->newPage();
+            zelle = 0;
+        }
+        const QRectF rect(b.position(zelle) + vs, b.groesse());
+        if (mTestbogen)
+        {
+            painter.setPen(QPen(Qt::black, 0.2));
+            painter.setBrush(Qt::NoBrush);
+            painter.drawRect(rect);
+            // Text in Geraetepixeln, sonst skaliert die Schrift mit
+            painter.save();
+            painter.resetTransform();
+            painter.setFont(schrift);
+            painter.drawText(QRectF(rect.x() * pxProMm, rect.y() * pxProMm, rect.width() * pxProMm, rect.height() * pxProMm),
+                             Qt::AlignCenter, tr("Nr. %1\nZeile %2, Spalte %3").arg(zelle + 1).arg(b.zeile(zelle)).arg(b.spalte(zelle)));
+            painter.restore();
+            continue;
+        }
+        if (bgColor.isValid() && bgColor != Qt::transparent)
+        {
+            painter.setPen(Qt::NoPen);
+            painter.setBrush(bgColor);
+            painter.drawRect(rect);
+        }
+        if (!constSvg)
+        {
+            mTemplateTags[QStringLiteral("n")] = i + 1;
+            Mustache::QtVariantContext context(mTemplateTags);
+            svgView.load(mustacheRenderer.render(svg_template, &context).toUtf8());
+        }
+        if (ui->cbUseImagePainter->isChecked())
+        {
+            QImage image(qRound(rect.width() * pxProMm), qRound(rect.height() * pxProMm), QImage::Format_ARGB32_Premultiplied);
+            image.fill(Qt::transparent);
+            QPainter imagePainter(&image);
+            if (svgView.renderer())
+            {
+                const QRectF ziel = einpassen(QRectF(0, 0, rect.width(), rect.height()));
+                svgView.renderer()->render(&imagePainter, QRectF(ziel.topLeft() * pxProMm, ziel.size() * pxProMm));
+            }
+            imagePainter.end();
+            painter.drawImage(rect, image);
+        }
+        else if (svgView.renderer())
+        {
+            svgView.renderer()->render(&painter, einpassen(rect));
+        }
+        if (ui->cbDividingLine->isChecked())
+        {
+            painter.setPen(umriss);
+            painter.setBrush(Qt::NoBrush);
+            painter.drawRect(rect);
+        }
+    }
+    painter.end();
+
+    QDir::setCurrent(currentPath);
+    mTemplateTags[QStringLiteral("N")] = "N";
+    mTemplateTags[QStringLiteral("n")] = "n";
+    if (parent)
+        parent->setEnabled(true);
+}
+
+void DlgEtikett::nachDruckFragen(int anzahl)
+{
+    if (!rasterAktiv() || anzahl <= 0)
+        return;
+    const Etikettenbogen &b = bogen();
+    const int n = b.proBogen();
+    const int neu = (startIndex() + anzahl) % n;
+    const QString text = neu == 0
+            ? tr("Wurden die Etiketten auf den Bogen gedruckt? Der Bogen ist dann voll; der nächste Druck beginnt auf einem neuen Bogen.")
+            : tr("Wurden die Etiketten auf den Bogen gedruckt? Dann ist das nächste freie Etikett Zeile %1, Spalte %2.")
+                  .arg(b.zeile(neu)).arg(b.spalte(neu));
+    if (QMessageBox::question(this, tr("Startposition weiterschalten?"), text) == QMessageBox::Yes)
+        startSetzen(neu);
+}
+#endif
