@@ -1971,6 +1971,79 @@ bool Database::update()
             db.commit();
         }
 
+        if (version == 2013)
+        {
+            // Brauanlage als Stueckliste, Verfahren und Kuehlart, eingesetzte Geraete je Sud
+            // (ext-s18a, Fork christianH1998). Nur neue Spalten/Tabelle; Standardwerte = bisheriges
+            // Verhalten (Maischtopf + Laeuterbottich, Tauchkuehler). Idempotent wie 2010.
+            ++version;
+            qInfo(Brauhelfer::loggingCategory) << "Updating to version:" << version;
+            db.transaction();
+
+            auto spalteFehlt = [&](const QString& tabelle, const QString& spalte) -> bool {
+                QSqlQuery q = sqlExec(db, QStringLiteral("PRAGMA table_info(%1)").arg(tabelle));
+                while (q.next())
+                    if (q.value(1).toString().compare(spalte, Qt::CaseInsensitive) == 0)
+                        return false;
+                return true;
+            };
+            auto spalteHinzufuegen = [&](const QString& tabelle, const QString& spalte, const QString& definition) {
+                if (spalteFehlt(tabelle, spalte))
+                    sqlExec(db, QStringLiteral("ALTER TABLE %1 ADD COLUMN %2 %3").arg(tabelle, spalte, definition));
+            };
+
+            // Geraete (Reihenfolge = Spalten-Enum ModelGeraete)
+            //  - Art:            ModelGeraete::Art, 0 = Sonstiges (bisherige Eintraege)
+            //  - Anzahl:         Stueck
+            //  - Volumen:        L Nennvolumen (Behaelter)
+            //  - DurchmesserOben/DurchmesserUnten/Hoehe: cm (Behaelter, Kegelstumpf; unten leer = Zylinder)
+            //  - Material:       ModelGeraete::Material, leer = unbekannt
+            //  - MaxTemperatur:  °C Hitzefestigkeit, leer = unkritisch
+            //  - Leistung:       kW Nennleistung (Heizquellen)
+            //  - Wirkungsgrad:   % (Heizquellen), leer = Standard je Art
+            //  - Einsatz:        Bitmaske Standard-Brauschritte (ModelGeraete::Einsatz)
+            //  - Reinigung:      min Reinigungszeit, 0 = keine Aufgabe
+            //  - Desinfizieren:  0/1
+            //  - Beschreibung:   Kurzbeschreibung
+            spalteHinzufuegen(QStringLiteral("Geraete"), QStringLiteral("Art"), QStringLiteral("INTEGER DEFAULT 0"));
+            spalteHinzufuegen(QStringLiteral("Geraete"), QStringLiteral("Anzahl"), QStringLiteral("INTEGER DEFAULT 1"));
+            spalteHinzufuegen(QStringLiteral("Geraete"), QStringLiteral("Volumen"), QStringLiteral("REAL"));
+            spalteHinzufuegen(QStringLiteral("Geraete"), QStringLiteral("DurchmesserOben"), QStringLiteral("REAL"));
+            spalteHinzufuegen(QStringLiteral("Geraete"), QStringLiteral("DurchmesserUnten"), QStringLiteral("REAL"));
+            spalteHinzufuegen(QStringLiteral("Geraete"), QStringLiteral("Hoehe"), QStringLiteral("REAL"));
+            spalteHinzufuegen(QStringLiteral("Geraete"), QStringLiteral("Material"), QStringLiteral("INTEGER"));
+            spalteHinzufuegen(QStringLiteral("Geraete"), QStringLiteral("MaxTemperatur"), QStringLiteral("REAL"));
+            spalteHinzufuegen(QStringLiteral("Geraete"), QStringLiteral("Leistung"), QStringLiteral("REAL"));
+            spalteHinzufuegen(QStringLiteral("Geraete"), QStringLiteral("Wirkungsgrad"), QStringLiteral("REAL"));
+            spalteHinzufuegen(QStringLiteral("Geraete"), QStringLiteral("Einsatz"), QStringLiteral("INTEGER DEFAULT 0"));
+            spalteHinzufuegen(QStringLiteral("Geraete"), QStringLiteral("Reinigung"), QStringLiteral("REAL DEFAULT 0"));
+            spalteHinzufuegen(QStringLiteral("Geraete"), QStringLiteral("Desinfizieren"), QStringLiteral("INTEGER DEFAULT 0"));
+            spalteHinzufuegen(QStringLiteral("Geraete"), QStringLiteral("Beschreibung"), QStringLiteral("TEXT"));
+
+            // Ausruestung (Reihenfolge = Spalten-Enum ModelAusruestung)
+            //  - Verfahren:          ModelAusruestung::Verfahren, 0 = Maischtopf + Laeuterbottich (bisher)
+            //  - Kuehlart:           ModelAusruestung::Kuehlart, 0 = Tauchkuehler (bisher)
+            //  - FuellgradGaerung:   % nutzbares Volumen der Gaerbehaelter (Kraeusen)
+            //  - FuellgradUmfuellen: % nutzbares Volumen beim Umfuellen (Zwischenbehaelter)
+            //  - Kurzbeschreibung:   Text fuer die Startseite des Braumodus
+            spalteHinzufuegen(QStringLiteral("Ausruestung"), QStringLiteral("Verfahren"), QStringLiteral("INTEGER DEFAULT 0"));
+            spalteHinzufuegen(QStringLiteral("Ausruestung"), QStringLiteral("Kuehlart"), QStringLiteral("INTEGER DEFAULT 0"));
+            spalteHinzufuegen(QStringLiteral("Ausruestung"), QStringLiteral("FuellgradGaerung"), QStringLiteral("REAL DEFAULT 80"));
+            spalteHinzufuegen(QStringLiteral("Ausruestung"), QStringLiteral("FuellgradUmfuellen"), QStringLiteral("REAL DEFAULT 90"));
+            spalteHinzufuegen(QStringLiteral("Ausruestung"), QStringLiteral("Kurzbeschreibung"), QStringLiteral("TEXT"));
+
+            // Neue Tabelle SudGeraete: am Brautag eingesetzte Geraete (Bezug Geraete.ID)
+            sqlExec(db, QStringLiteral("CREATE TABLE IF NOT EXISTS SudGeraete ("
+                                       "ID INTEGER PRIMARY KEY,"
+                                       "SudID INTEGER NOT NULL,"
+                                       "GeraetID INTEGER NOT NULL,"
+                                       "Einsatz INTEGER DEFAULT 0,"
+                                       "Anzahl INTEGER DEFAULT 1)"));
+
+            sqlExec(db, QStringLiteral("UPDATE Global SET db_Version=%1").arg(version));
+            db.commit();
+        }
+
         return true;
     }
     catch (const std::exception& ex)

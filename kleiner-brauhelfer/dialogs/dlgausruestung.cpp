@@ -13,6 +13,10 @@
 #include "model/checkboxdelegate.h"
 #include "model/datedelegate.h"
 #include "model/sudnamedelegate.h"
+#include "model/comboboxdelegate.h"
+#include "dialogs/dlggeraet.h"
+#include "dialogs/dlgstueckliste.h"
+#include <QPlainTextEdit>
 #include "dialogs/dlgverdampfung.h"
 #include "dialogs/dlgkalibrierung.h"
 #include "kalibrierung.h"
@@ -57,9 +61,39 @@ DlgAusruestung::DlgAusruestung(QWidget *parent) :
     proxyModel->setSourceModel(bh->modelGeraete());
     proxyModel->setFilterKeyColumn(ModelGeraete::ColAusruestungAnlagenID);
     table->setModel(proxyModel);
-    table->appendCol({ModelGeraete::ColBezeichnung, true, false, -1, new TextDelegate(table)});
+    table->appendCol({ModelGeraete::ColBezeichnung, true, false, 160, new TextDelegate(table)});
+    // ext-s18a: Stueckliste mit Art und Anzahl, Details im Dialog Geraet
+    QList<QPair<QString, int>> arten;
+    for (int art = 0; art <= static_cast<int>(ModelGeraete::Art::Beutel); ++art)
+        arten.append({ModelGeraete::artText(art), art});
+    table->appendCol({ModelGeraete::ColArt, true, true, 230, new ComboBoxDelegate(arten, table)});
+    table->appendCol({ModelGeraete::ColAnzahl, true, true, 60, new SpinBoxDelegate(1, 99, 1, false, table)});
+    table->appendCol({ModelGeraete::ColInfo, true, true, -1, new TextDelegate(true, Qt::AlignLeft | Qt::AlignVCenter, table)});
     table->build();
     table->setDefaultContextMenu();
+    connect(table, &QTableView::doubleClicked, this, [this](const QModelIndex &index) {
+        if (index.column() != ModelGeraete::ColBezeichnung && index.column() != ModelGeraete::ColAnzahl)
+            geraetBearbeiten(index.row());
+    });
+    {
+        QPushButton *btnBearbeiten = new QPushButton(tr("Bearbeiten…"), this);
+        btnBearbeiten->setToolTip(tr("Alle Angaben des Geräts: Art, Maße, Material, Leistung, Einsatz, Reinigung (auch per Doppelklick)"));
+        connect(btnBearbeiten, &QPushButton::clicked, this, [this]() {
+            const QModelIndex index = ui->tableViewGeraete->currentIndex();
+            if (index.isValid())
+                geraetBearbeiten(index.row());
+        });
+        QPushButton *btnStueckliste = new QPushButton(tr("Stückliste…"), this);
+        btnStueckliste->setToolTip(tr("Stückliste der Brauanlage anzeigen, kopieren oder drucken"));
+        connect(btnStueckliste, &QPushButton::clicked, this, [this]() {
+            if (ui->tableViewAnlagen->selectionModel()->selectedRows().isEmpty())
+                return;
+            DlgStueckliste dlg(sourceRow(), this);
+            dlg.exec();
+        });
+        ui->horizontalLayout->insertWidget(0, btnStueckliste);
+        ui->horizontalLayout->insertWidget(1, btnBearbeiten);
+    }
 
     table = ui->tableViewSude;
     proxyModel = new ProxyModelSud(this);
@@ -118,6 +152,66 @@ DlgAusruestung::DlgAusruestung(QWidget *parent) :
         grid->addWidget(mTbHeizleistung, r, 2);
         grid->addWidget(new QLabel(QStringLiteral("kW"), this), r, 3);
         grid->addWidget(knopf(Kalibrierung::Heizleistung, tr("Kalibrieren…")), r, 4);
+    }
+
+    // ext-s18a: Verfahren, Kuehlart, Fuellgrade, Kurzbeschreibung
+    {
+        QGridLayout *grid = ui->gridLayout_3;
+        int r = grid->rowCount();
+        mCbVerfahren = new QComboBox(this);
+        for (int v = 0; v <= static_cast<int>(ModelAusruestung::Verfahren::AllInOne); ++v)
+            mCbVerfahren->addItem(ModelAusruestung::verfahrenText(v), v);
+        mCbVerfahren->setToolTip(tr("Ablauf von Maischen und Läutern; bestimmt die Schritte im Braumodus "
+                                    "(z. B. Läuterhexe entnehmen und Würze zurückfüllen beim Ein-Topf-Verfahren)."));
+        connect(mCbVerfahren, &QComboBox::activated, this, [this]() {
+            setData(ModelAusruestung::ColVerfahren, mCbVerfahren->currentData());
+        });
+        grid->addWidget(new QLabel(tr("Verfahren"), this), r, 0);
+        grid->addWidget(mCbVerfahren, r++, 1);
+        mCbKuehlart = new QComboBox(this);
+        for (int k = 0; k <= static_cast<int>(ModelAusruestung::Kuehlart::OhneKuehler); ++k)
+            mCbKuehlart->addItem(ModelAusruestung::kuehlartText(k), k);
+        mCbKuehlart->setToolTip(tr("Ohne Kühler kühlt die Würze im Gärbehälter ab (No-Chill); "
+                                   "der Braumodus schätzt dann die Abkühlzeit je Behälter."));
+        connect(mCbKuehlart, &QComboBox::activated, this, [this]() {
+            setData(ModelAusruestung::ColKuehlart, mCbKuehlart->currentData());
+        });
+        grid->addWidget(new QLabel(tr("Kühlung"), this), r, 0);
+        grid->addWidget(mCbKuehlart, r++, 1);
+        QWidget *wdg = new QWidget(this);
+        QHBoxLayout *hb = new QHBoxLayout(wdg);
+        hb->setContentsMargins(0, 0, 0, 0);
+        auto fuellgrad = [this, hb](const QString &text, int col, const QString &tip) {
+            QDoubleSpinBox *sb = new QDoubleSpinBox(this);
+            sb->setRange(10.0, 100.0);
+            sb->setDecimals(0);
+            sb->setSuffix(QStringLiteral(" %"));
+            sb->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+            sb->setToolTip(tip);
+            QLabel *lbl = new QLabel(text, this);
+            lbl->setToolTip(tip);
+            hb->addWidget(lbl);
+            hb->addWidget(sb);
+            connect(sb, &QDoubleSpinBox::editingFinished, this, [this, sb, col]() { setData(col, sb->value()); });
+            return sb;
+        };
+        mTbFuellgradGaerung = fuellgrad(tr("Gärung"), ModelAusruestung::ColFuellgradGaerung,
+                                        tr("Nutzbarer Anteil des Behältervolumens während der Gärung (Platz für Kräusen), Standard 80 %"));
+        mTbFuellgradUmfuellen = fuellgrad(tr("Umfüllen"), ModelAusruestung::ColFuellgradUmfuellen,
+                                          tr("Nutzbarer Anteil des Behältervolumens beim Umfüllen (Zwischenbehälter beim Läutern), Standard 90 %"));
+        hb->addStretch();
+        grid->addWidget(new QLabel(tr("Füllgrad Behälter"), this), r, 0);
+        grid->addWidget(wdg, r++, 1);
+        mTbKurzbeschreibung = new QPlainTextEdit(this);
+        mTbKurzbeschreibung->setPlaceholderText(tr("z. B. 70-L-Topf mit Läuterhexe zum Maischen und Läutern, Kochen ohne Läuterhexe; "
+                                                   "Läuterwürze in Gärbottiche; Gasbrenner, beim Kochen zusätzlich 2 Tauchsieder"));
+        mTbKurzbeschreibung->setToolTip(tr("Kurzbeschreibung der Anlagenausführung, erscheint auf der Startseite des Braumodus"));
+        mTbKurzbeschreibung->setMaximumHeight(QFontMetrics(mTbKurzbeschreibung->font()).lineSpacing() * 4 + 12);
+        mTbKurzbeschreibung->installEventFilter(this);
+        QLabel *lbl = new QLabel(tr("Kurzbeschreibung"), this);
+        lbl->setAlignment(Qt::AlignLeading | Qt::AlignLeft | Qt::AlignTop);
+        grid->addWidget(lbl, r, 0);
+        grid->addWidget(mTbKurzbeschreibung, r++, 1);
     }
 
     modulesChanged(Settings::ModuleAlle);
@@ -296,7 +390,15 @@ void DlgAusruestung::on_btnNeuesGeraet_clicked()
             const QModelIndex index = model->index(row, ModelGeraete::ColBezeichnung);
             ui->tableViewGeraete->setCurrentIndex(index);
             ui->tableViewGeraete->scrollTo(ui->tableViewGeraete->currentIndex());
-            ui->tableViewGeraete->edit(ui->tableViewGeraete->currentIndex());
+            // ext-s18a: alle Angaben im Dialog; Abbrechen verwirft das neue Geraet
+            const QVariant id = model->data(row, ModelGeraete::ColID);
+            DlgGeraet dlg(bh->modelGeraete(), model->mapRowToSource(row), this);
+            if (dlg.exec() != QDialog::Accepted)
+            {
+                const int r = model->getRowWithValue(ModelGeraete::ColID, id);
+                if (r >= 0)
+                    model->removeRow(r);
+            }
         }
     }
 }
@@ -309,11 +411,12 @@ void DlgAusruestung::on_btnGeraetLoeschen_clicked()
     for (const QModelIndex& index : std::as_const(indices))
     {
         QString name = model->data(index.row(), ModelGeraete::ColBezeichnung).toString();
+        const QVariant id = model->data(index.row(), ModelGeraete::ColID);
         int ret = QMessageBox::question(this, tr("Gerät löschen?"),
                                         tr("Soll das Gerät \"%1\" gelöscht werden?").arg(name));
         if (ret == QMessageBox::Yes)
         {
-            int row = model->getRowWithValue(ModelGeraete::ColBezeichnung, name);
+            int row = model->getRowWithValue(ModelGeraete::ColID, id);
             model->removeRow(row);
         }
     }
@@ -336,8 +439,46 @@ bool DlgAusruestung::setData(int col, const QVariant &value)
     return model->setData(mRow, col, value);
 }
 
+bool DlgAusruestung::eventFilter(QObject *obj, QEvent *event)
+{
+    // Kurzbeschreibung beim Verlassen des Felds uebernehmen (ext-s18a)
+    if (obj == mTbKurzbeschreibung && event->type() == QEvent::FocusOut)
+    {
+        const QString text = mTbKurzbeschreibung->toPlainText().trimmed();
+        if (text != data(ModelAusruestung::ColKurzbeschreibung).toString())
+            setData(ModelAusruestung::ColKurzbeschreibung, text);
+    }
+    return DlgAbstract::eventFilter(obj, event);
+}
+
+void DlgAusruestung::geraetBearbeiten(int proxyRow)
+{
+    ProxyModel *model = static_cast<ProxyModel*>(ui->tableViewGeraete->model());
+    const int row = model->mapRowToSource(proxyRow);
+    if (row < 0)
+        return;
+    DlgGeraet dlg(bh->modelGeraete(), row, this);
+    dlg.exec();
+}
+
 void DlgAusruestung::updateValues()
 {
+    if (mCbVerfahren && !mCbVerfahren->hasFocus())
+        mCbVerfahren->setCurrentIndex(qMax(0, mCbVerfahren->findData(data(ModelAusruestung::ColVerfahren).toInt())));
+    if (mCbKuehlart && !mCbKuehlart->hasFocus())
+        mCbKuehlart->setCurrentIndex(qMax(0, mCbKuehlart->findData(data(ModelAusruestung::ColKuehlart).toInt())));
+    if (mTbFuellgradGaerung && !mTbFuellgradGaerung->hasFocus())
+    {
+        const QVariant v = data(ModelAusruestung::ColFuellgradGaerung);
+        mTbFuellgradGaerung->setValue(v.isNull() ? 80.0 : v.toDouble());
+    }
+    if (mTbFuellgradUmfuellen && !mTbFuellgradUmfuellen->hasFocus())
+    {
+        const QVariant v = data(ModelAusruestung::ColFuellgradUmfuellen);
+        mTbFuellgradUmfuellen->setValue(v.isNull() ? 90.0 : v.toDouble());
+    }
+    if (mTbKurzbeschreibung && !mTbKurzbeschreibung->hasFocus())
+        mTbKurzbeschreibung->setPlainText(data(ModelAusruestung::ColKurzbeschreibung).toString());
     if (mTbHeizleistung && !mTbHeizleistung->hasFocus())
         mTbHeizleistung->setValue(data(ModelAusruestung::ColHeizleistung).toDouble());
     Brauhelfer::AnlageTyp typ = static_cast<Brauhelfer::AnlageTyp>(data(ModelAusruestung::ColTyp).toInt());

@@ -7,7 +7,7 @@ TARGET = kleiner-brauhelfer-core
 # Hauptversionsnummer
 VER_MAJ = 2
 # Datenbankversion
-VER_MIN = 13
+VER_MIN = 14
 # Patchversion
 VER_PAT = 0
 
@@ -58,6 +58,7 @@ SOURCES += \
     modelwasseraufbereitung.cpp \
     modelmesswerte.cpp \
     modelausruestunghistorie.cpp \
+    modelsudgeraete.cpp \
     kalibrierung.cpp \
     brauablauf.cpp \
     datenbankexport.cpp \
@@ -98,6 +99,7 @@ HEADERS += \
     modelwasseraufbereitung.h \
     modelmesswerte.h \
     modelausruestunghistorie.h \
+    modelsudgeraete.h \
     kalibrierung.h \
     brauablauf.h \
     datenbankexport.h \

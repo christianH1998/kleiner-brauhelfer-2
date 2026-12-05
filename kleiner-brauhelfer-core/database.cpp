@@ -41,6 +41,7 @@ void Database::createTables(Brauhelfer* bh)
     modelWasseraufbereitung = new ModelWasseraufbereitung(bh, db);
     modelMesswerte = new ModelMesswerte(bh, db);
     modelAusruestungHistorie = new ModelAusruestungHistorie(bh, db);
+    modelSudGeraete = new ModelSudGeraete(bh, db);
     modelSud->createConnections();
 
     mModels = {
@@ -67,6 +68,7 @@ void Database::createTables(Brauhelfer* bh)
         modelWasseraufbereitung,
         modelMesswerte,
         modelAusruestungHistorie,
+        modelSudGeraete,
         modelSud
     };
 }
@@ -104,6 +106,7 @@ void Database::setTables()
     modelMesswerte->setSort(ModelMesswerte::ColZeitstempel, Qt::AscendingOrder);
     modelAusruestungHistorie->setTable(QStringLiteral("AusruestungHistorie"));
     modelAusruestungHistorie->setSort(ModelAusruestungHistorie::ColDatum, Qt::DescendingOrder);
+    modelSudGeraete->setTable(QStringLiteral("SudGeraete"));
 
     // sanity check
     Q_ASSERT(modelSud->columnCount() == ModelSud::NumCols);
@@ -130,6 +133,7 @@ void Database::setTables()
     Q_ASSERT(modelWasseraufbereitung->columnCount() == ModelWasseraufbereitung::NumCols);
     Q_ASSERT(modelMesswerte->columnCount() == ModelMesswerte::NumCols);
     Q_ASSERT(modelAusruestungHistorie->columnCount() == ModelAusruestungHistorie::NumCols);
+    Q_ASSERT(modelSudGeraete->columnCount() == ModelSudGeraete::NumCols);
 }
 
 Database::~Database()
@@ -159,6 +163,7 @@ Database::~Database()
     delete modelWasseraufbereitung;
     delete modelMesswerte;
     delete modelAusruestungHistorie;
+    delete modelSudGeraete;
     QSqlDatabase::removeDatabase(QStringLiteral("kbh"));
 }
 

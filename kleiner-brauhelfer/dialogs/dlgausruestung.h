@@ -57,6 +57,8 @@ private slots:
 
 private:
     void keyPressEvent(QKeyEvent* event) Q_DECL_OVERRIDE;
+    bool eventFilter(QObject *obj, QEvent *event) Q_DECL_OVERRIDE;
+    void geraetBearbeiten(int proxyRow);
     QVariant data(int col) const;
     int sourceRow() const;
     bool setData(int col, const QVariant &value);
@@ -66,6 +68,11 @@ private:
     int mRow;
     int mAnzahlAusbeute = 0;
     class QDoubleSpinBox* mTbHeizleistung = nullptr;
+    class QComboBox* mCbVerfahren = nullptr;
+    class QComboBox* mCbKuehlart = nullptr;
+    class QDoubleSpinBox* mTbFuellgradGaerung = nullptr;
+    class QDoubleSpinBox* mTbFuellgradUmfuellen = nullptr;
+    class QPlainTextEdit* mTbKurzbeschreibung = nullptr;
     int mAnzahlVerdampfung = 0;
 };
 

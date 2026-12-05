@@ -44,6 +44,7 @@ Brauhelfer::Brauhelfer(const QString &databasePath, QObject *parent) :
     connect(mDb->modelWasseraufbereitung, &SqlTableModel::modified, this, &Brauhelfer::modified);
     connect(mDb->modelMesswerte, &SqlTableModel::modified, this, &Brauhelfer::modified);
     connect(mDb->modelAusruestungHistorie, &SqlTableModel::modified, this, &Brauhelfer::modified);
+    connect(mDb->modelSudGeraete, &SqlTableModel::modified, this, &Brauhelfer::modified);
 }
 
 Brauhelfer::~Brauhelfer()
@@ -297,6 +298,11 @@ ModelAusruestungHistorie *Brauhelfer::modelAusruestungHistorie() const
     return mDb->modelAusruestungHistorie;
 }
 
+ModelSudGeraete *Brauhelfer::modelSudGeraete() const
+{
+    return mDb->modelSudGeraete;
+}
+
 int Brauhelfer::sudKopieren(int sudId, const QString& name, bool teilen)
 {
     int row = modelSud()->getRowWithValue(ModelSud::ColID, sudId);
@@ -342,6 +348,8 @@ int Brauhelfer::sudKopieren(int sudId, const QString& name, bool teilen)
         sudKopierenModel(modelBewertungen(), ModelBewertungen::ColSudID, sudId, {{ModelBewertungen::ColSudID, neueSudId}});
         // Messwerte (Brauprotokoll) nur beim Teilen übernehmen, nicht beim Kopieren als Rezept
         sudKopierenModel(modelMesswerte(), ModelMesswerte::ColSudID, sudId, {{ModelMesswerte::ColSudID, neueSudId}});
+        // eingesetzte Geraete gehoeren zum Brautag (ext-s18a), wie die Messwerte nur beim Teilen
+        sudKopierenModel(modelSudGeraete(), ModelSudGeraete::ColSudID, sudId, {{ModelSudGeraete::ColSudID, neueSudId}});
     }
     modelSud()->update(row);
     return row;

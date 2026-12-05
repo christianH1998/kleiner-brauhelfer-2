@@ -90,6 +90,12 @@ Minimal nötige Daten. Standardwerte entsprechen dem Referenzprogramm [C].
 | Heizleistung | kW | 0 (unbekannt) | effektive Heizleistung beim Aufheizen zum Kochen (kalibrierbar) |
 | Abkühlfaktor Whirlpool | – | 1 | skaliert den Wärmeverlust im Abkühlmodell (kalibrierbar) |
 | Maischgefäß/Sudpfanne Volumen | L | – | Warnung bei Überfüllung |
+| Verfahren | – | Maischtopf + Läuterbottich | weitere: Ein-Topf mit Läutereinsatz (Läuterwürze in Zwischenbehälter, danach zurück in den Topf), Drei-Gefäß, BIAB, All-in-One |
+| Kühlart | – | Tauchkühler | weitere: Gegenstrom/Platte, Wasserbad, ohne Kühler (Abkühlen im Gärbehälter) |
+| Füllgrad Gärung / Umfüllen | % | 80 / 90 | nutzbarer Anteil des Behältervolumens (Kräusen bzw. Umfüllen) |
+| Kurzbeschreibung | – | – | Text für die Startseite des Braumodus |
+
+**Geräte (Stückliste) je Anlage:** Bezeichnung, Art (Topf, Läutereinsatz, Läuterbottich, Gärbottich/Behälter, Tauchkühler, Durchlaufkühler, Gasbrenner, Kochplatte/Induktion, Tauchsieder, Messgerät, All-in-One, Maischebeutel), Anzahl; Behälter: Nennvolumen [L], Innendurchmesser oben/unten und Höhe [cm] (Kegelstumpf V = π·h/3·(R² + R·r + r²); unten leer = Zylinder), Material (Edelstahl, HDPE, PP, Aluminium, Emaille, Glas), hitzefest bis [°C] (Vorschlag HDPE 80, PP 100, sonst unkritisch); Heizquellen: Nennleistung je Gerät [kW], Wirkungsgrad [%] (Vorschlag Gas 40, Platte/Induktion 75, Tauchsieder 95, All-in-One 90); Standard-Einsatz als Menge von Brauschritten (Hauptguss, Maischen, Läutern, Zwischenbehälter, Kochen, Whirlpool, Kühlen, Gärung, Nachguss; Vorschlag je Art); Reinigungszeit [min] und „desinfizieren“. Am Brautag wird je Gerät der tatsächliche Einsatz (Brauschritte, Anzahl) beim Sud gespeichert.
 
 ### 3.2 Sud/Rezept
 | Feld | Einheit | Beispiel | Bemerkung |

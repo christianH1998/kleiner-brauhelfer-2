@@ -903,6 +903,9 @@ void MainWindow::initLabels()
 
     model = bh->modelGeraete();
     model->setHeaderData(ModelGeraete::ColBezeichnung, Qt::Horizontal, tr("Bezeichnung"));
+    model->setHeaderData(ModelGeraete::ColArt, Qt::Horizontal, tr("Art"));
+    model->setHeaderData(ModelGeraete::ColAnzahl, Qt::Horizontal, tr("Anzahl"));
+    model->setHeaderData(ModelGeraete::ColInfo, Qt::Horizontal, tr("Angaben"));
 
     model = bh->modelTags();
     model->setHeaderData(ModelTags::ColKey, Qt::Horizontal, tr("Tag"));

@@ -18,6 +18,7 @@
 //   --rundlauf-abfuellart: Rundlauftest Abfuellart (Zucker/Speise/Alkohol je Art, Rueckweg exakt, Exit 0 = OK).
 //   --braumodus: statt Dump Schrittliste/Zeitplan/Nebenaufgaben je Sud als Text in <ausgabe> (ext-s16).
 //   --rundlauf-braumodus: Ablauf simulieren, Fortsetzen und Entfernen pruefen (ext-s16, Exit 0 = OK).
+//   --rundlauf-geraete: Geraete-Stueckliste, Anlagen-Felder, SudGeraete bei Kopieren/Teilen/Loeschen (ext-s18a, Exit 0 = OK).
 //   --export2009: Kopie im Format 2009 nach <ausgabe> schreiben, Verluste ausgeben (ext-s17, Exit 0 = OK).
 //   --migrate: aeltere Datenbank vorher aktualisieren (auf der Kopie; mit --save auf der Datei).
 
@@ -30,6 +31,7 @@
 #include <QTextStream>
 #include <algorithm>
 #include <cmath>
+#include <qmath.h>
 #include "brauhelfer.h"
 #include "biercalc.h"
 #include "kalibrierung.h"
@@ -1318,6 +1320,137 @@ static int braumodusDump(Brauhelfer& bh, QTextStream& out)
     return 0;
 }
 
+// ext-s18a: Geraete-Stueckliste, Anlagen-Felder, eingesetzte Geraete je Sud (Kopieren/Teilen/Loeschen)
+static int zeilenSud(SqlTableModel* m, int colSudId, int colDeleted, const QVariant& sudId)
+{
+    int n = 0;
+    for (int r = 0; r < m->rowCount(); ++r)
+        if (m->data(r, colSudId).toInt() == sudId.toInt() && !m->data(r, colDeleted).toBool())
+            ++n;
+    return n;
+}
+
+static int rundlaufGeraete(Brauhelfer& bh, QTextStream& out, bool migriert)
+{
+    int fehler = 0;
+    auto pruefe = [&](bool ok, const QString& text) {
+        if (!ok) { out << "FEHLER " << text << "\n"; ++fehler; }
+    };
+    ModelAusruestung* anlagen = bh.modelAusruestung();
+    ModelGeraete* geraete = bh.modelGeraete();
+    ModelSudGeraete* sudGeraete = bh.modelSudGeraete();
+    pruefe(geraete->columnCount() == ModelGeraete::NumCols, QStringLiteral("Spaltenzahl Geraete"));
+    pruefe(sudGeraete->columnCount() == ModelSudGeraete::NumCols, QStringLiteral("Spaltenzahl SudGeraete"));
+
+    // bestehende Anlagen: Standardwerte = bisheriges Verhalten (nur direkt nach der Migration aussagekraeftig)
+    for (int a = 0; migriert && a < anlagen->rowCount(); ++a)
+    {
+        const QString n = anlagen->data(a, ModelAusruestung::ColName).toString();
+        pruefe(anlagen->data(a, ModelAusruestung::ColVerfahren).toInt() == 0, n + QStringLiteral(": Verfahren != 0"));
+        pruefe(anlagen->data(a, ModelAusruestung::ColKuehlart).toInt() == 0, n + QStringLiteral(": Kuehlart != 0"));
+        pruefe(gleich(anlagen->data(a, ModelAusruestung::ColFuellgradGaerung).toDouble(), 80.0), n + QStringLiteral(": Fuellgrad Gaerung != 80"));
+        pruefe(gleich(anlagen->data(a, ModelAusruestung::ColFuellgradUmfuellen).toDouble(), 90.0), n + QStringLiteral(": Fuellgrad Umfuellen != 90"));
+    }
+    for (int r = 0; migriert && r < geraete->rowCount(); ++r)
+    {
+        pruefe(geraete->data(r, ModelGeraete::ColArt).toInt() == 0, QStringLiteral("bestehendes Geraet: Art != 0"));
+        pruefe(geraete->data(r, ModelGeraete::ColAnzahl).toInt() == 1, QStringLiteral("bestehendes Geraet: Anzahl != 1"));
+    }
+
+    // neue Anlage mit Standardwerten und Geraeten
+    const int a = anlagen->append({{ModelAusruestung::ColName, QStringLiteral("Testanlage S18a")}});
+    pruefe(a >= 0, QStringLiteral("Anlage anlegen"));
+    if (a < 0)
+        return fehler;
+    const QVariant anlageId = anlagen->data(a, ModelAusruestung::ColID);
+    pruefe(anlagen->data(a, ModelAusruestung::ColVerfahren).toInt() == 0 && gleich(anlagen->data(a, ModelAusruestung::ColFuellgradGaerung).toDouble(), 80.0),
+           QStringLiteral("neue Anlage: Standardwerte"));
+    anlagen->setData(a, ModelAusruestung::ColVerfahren, static_cast<int>(ModelAusruestung::Verfahren::EinTopfLaeutereinsatz));
+    anlagen->setData(a, ModelAusruestung::ColKuehlart, static_cast<int>(ModelAusruestung::Kuehlart::OhneKuehler));
+    anlagen->setData(a, ModelAusruestung::ColKurzbeschreibung, QStringLiteral("Topf mit Läuterhexe"));
+    pruefe(anlagen->data(a, ModelAusruestung::ColVerfahren).toInt() == 1 && anlagen->data(a, ModelAusruestung::ColKuehlart).toInt() == 3,
+           QStringLiteral("Verfahren/Kuehlart setzen"));
+
+    const int gTopf = geraete->append({{ModelGeraete::ColAusruestungAnlagenID, anlageId}, {ModelGeraete::ColBezeichnung, QStringLiteral("Topf 70 L")},
+                                       {ModelGeraete::ColArt, static_cast<int>(ModelGeraete::Art::Topf)},
+                                       {ModelGeraete::ColDurchmesserOben, 46.0}, {ModelGeraete::ColHoehe, 46.0},
+                                       {ModelGeraete::ColMaterial, static_cast<int>(ModelGeraete::Material::Edelstahl)}});
+    const int gEimer = geraete->append({{ModelGeraete::ColAusruestungAnlagenID, anlageId}, {ModelGeraete::ColBezeichnung, QStringLiteral("Gäreimer 30 L")},
+                                        {ModelGeraete::ColArt, static_cast<int>(ModelGeraete::Art::Behaelter)}, {ModelGeraete::ColAnzahl, 4},
+                                        {ModelGeraete::ColVolumen, 30.0}, {ModelGeraete::ColDurchmesserOben, 36.0}, {ModelGeraete::ColDurchmesserUnten, 30.0},
+                                        {ModelGeraete::ColHoehe, 34.0}, {ModelGeraete::ColMaterial, static_cast<int>(ModelGeraete::Material::PP)}});
+    const int gBrenner = geraete->append({{ModelGeraete::ColAusruestungAnlagenID, anlageId}, {ModelGeraete::ColBezeichnung, QStringLiteral("Gasbrenner")},
+                                          {ModelGeraete::ColArt, static_cast<int>(ModelGeraete::Art::HeizungGas)}, {ModelGeraete::ColLeistung, 7.0}});
+    pruefe(gTopf >= 0 && gEimer >= 0 && gBrenner >= 0, QStringLiteral("Geraete anlegen"));
+    if (gTopf < 0 || gEimer < 0 || gBrenner < 0)
+        return fehler;
+    // Standard-Einsatz aus der Art, IDs vergeben
+    pruefe(geraete->data(gTopf, ModelGeraete::ColEinsatz).toInt() == ModelGeraete::einsatzStandard(static_cast<int>(ModelGeraete::Art::Topf)),
+           QStringLiteral("Einsatz Topf = Standard"));
+    pruefe(geraete->data(gEimer, ModelGeraete::ColEinsatz).toInt() == (ModelGeraete::EinsatzZwischenbehaelter | ModelGeraete::EinsatzGaerung),
+           QStringLiteral("Einsatz Eimer = Zwischenbehaelter + Gaerung"));
+    pruefe(geraete->data(gBrenner, ModelGeraete::ColID).toInt() > 0 && geraete->data(gBrenner, ModelGeraete::ColID) != geraete->data(gEimer, ModelGeraete::ColID),
+           QStringLiteral("Geraete-IDs eindeutig"));
+    // Volumen aus Massen: Zylinder pi r^2 h, Kegelstumpf pi h/3 (R^2+Rr+r^2)
+    const double vTopf = M_PI * 23.0 * 23.0 * 46.0 / 1000.0;
+    const double vEimer = M_PI * 34.0 / 3.0 * (18.0 * 18.0 + 18.0 * 15.0 + 15.0 * 15.0) / 1000.0;
+    pruefe(gleich(geraete->data(gTopf, ModelGeraete::ColVolumenMasse).toDouble(), vTopf), QStringLiteral("Volumen Topf aus Massen"));
+    pruefe(gleich(geraete->data(gEimer, ModelGeraete::ColVolumenMasse).toDouble(), vEimer), QStringLiteral("Volumen Eimer (Kegelstumpf)"));
+    pruefe(!geraete->data(gBrenner, ModelGeraete::ColVolumenMasse).isValid(), QStringLiteral("Brenner ohne Volumen"));
+    pruefe(gleich(ModelGeraete::maxTemperaturStandard(static_cast<int>(ModelGeraete::Material::PP)).toDouble(), 100.0)
+           && gleich(ModelGeraete::maxTemperaturStandard(static_cast<int>(ModelGeraete::Material::HDPE)).toDouble(), 80.0)
+           && !ModelGeraete::maxTemperaturStandard(static_cast<int>(ModelGeraete::Material::Edelstahl)).isValid(),
+           QStringLiteral("Hitzefestigkeit je Material"));
+    const QString infoEimer = geraete->data(gEimer, ModelGeraete::ColInfo).toString();
+    const QString infoBrenner = geraete->data(gBrenner, ModelGeraete::ColInfo).toString();
+    out << "Info Topf:    " << geraete->data(gTopf, ModelGeraete::ColInfo).toString() << "\n";
+    out << "Info Eimer:   " << infoEimer << "\n";
+    out << "Info Brenner: " << infoBrenner << "\n";
+    pruefe(infoEimer.contains(QStringLiteral("30")) && infoEimer.contains(ModelGeraete::materialText(static_cast<int>(ModelGeraete::Material::PP))),
+           QStringLiteral("Info Eimer"));
+    pruefe(infoBrenner.contains(QStringLiteral("7")), QStringLiteral("Info Brenner"));
+    const QString html = geraete->stuecklisteHtml(anlageId);
+    pruefe(html.contains(QStringLiteral("Topf 70 L")) && html.contains(QStringLiteral("Gasbrenner")) && html.contains(QStringLiteral(">4<")),
+           QStringLiteral("Stueckliste"));
+
+    // eingesetzte Geraete je Sud: Kopieren ohne, Teilen mit, Loeschen entfernt
+    ModelSud* sud = bh.modelSud();
+    if (sud->rowCount() > 0)
+    {
+        const int sudId = sud->data(0, ModelSud::ColID).toInt();
+        const int vorher = zeilenSud(sudGeraete, ModelSudGeraete::ColSudID, ModelSudGeraete::ColDeleted, sudId);
+        sudGeraete->append({{ModelSudGeraete::ColSudID, sudId}, {ModelSudGeraete::ColGeraetID, geraete->data(gTopf, ModelGeraete::ColID)},
+                            {ModelSudGeraete::ColEinsatz, ModelGeraete::EinsatzMaischen | ModelGeraete::EinsatzKochen}});
+        sudGeraete->append({{ModelSudGeraete::ColSudID, sudId}, {ModelSudGeraete::ColGeraetID, geraete->data(gEimer, ModelGeraete::ColID)},
+                            {ModelSudGeraete::ColEinsatz, ModelGeraete::EinsatzGaerung}, {ModelSudGeraete::ColAnzahl, 2}});
+        pruefe(zeilenSud(sudGeraete, ModelSudGeraete::ColSudID, ModelSudGeraete::ColDeleted, sudId) == vorher + 2, QStringLiteral("SudGeraete anlegen"));
+        const int rKopie = bh.sudKopieren(sudId, QStringLiteral("Kopie S18a"), false);
+        const int rTeil = bh.sudKopieren(sudId, QStringLiteral("Teil S18a"), true);
+        pruefe(rKopie >= 0 && rTeil >= 0, QStringLiteral("Sud kopieren/teilen"));
+        if (rKopie >= 0 && rTeil >= 0)
+        {
+            const QVariant idKopie = sud->data(rKopie, ModelSud::ColID);
+            const QVariant idTeil = sud->data(rTeil, ModelSud::ColID);
+            pruefe(zeilenSud(sudGeraete, ModelSudGeraete::ColSudID, ModelSudGeraete::ColDeleted, idKopie) == 0, QStringLiteral("Kopie ohne SudGeraete"));
+            pruefe(zeilenSud(sudGeraete, ModelSudGeraete::ColSudID, ModelSudGeraete::ColDeleted, idTeil) == vorher + 2, QStringLiteral("Teilen uebernimmt SudGeraete"));
+            sud->removeRows(sud->getRowWithValue(ModelSud::ColID, idTeil));
+            pruefe(zeilenSud(sudGeraete, ModelSudGeraete::ColSudID, ModelSudGeraete::ColDeleted, idTeil) == 0, QStringLiteral("Sud loeschen entfernt SudGeraete"));
+            sud->removeRows(sud->getRowWithValue(ModelSud::ColID, idKopie));
+        }
+    }
+
+    // Anlage loeschen entfernt ihre Geraete
+    anlagen->removeRows(a);
+    int rest = 0;
+    for (int r = 0; r < geraete->rowCount(); ++r)
+        if (geraete->data(r, ModelGeraete::ColAusruestungAnlagenID).toInt() == anlageId.toInt() && !geraete->data(r, ModelGeraete::ColDeleted).toBool())
+            ++rest;
+    pruefe(rest == 0, QStringLiteral("Anlage loeschen entfernt Geraete"));
+
+    out << (fehler == 0 ? "Rundlauf Geraete OK\n" : "Rundlauf Geraete mit Fehlern\n");
+    return fehler;
+}
+
 // Ablauf simulieren: Beginn/Dauer/Eingaben je Schritt schreiben, Fortsetzen nach jedem Schritt pruefen,
 // am Ende alles entfernen -> Ist-Felder exakt wie vorher.
 static int rundlaufBraumodus(Brauhelfer& bh, QTextStream& out)
@@ -1663,7 +1796,8 @@ int main(int argc, char *argv[])
             err << "Verbindung fehlgeschlagen.\n";
             return 1;
         }
-        if (bh.databaseVersion() < bh.databaseVersionSupported() && args.contains(QStringLiteral("--migrate")))
+        const bool migriert = bh.databaseVersion() < bh.databaseVersionSupported() && args.contains(QStringLiteral("--migrate"));
+        if (migriert)
         {
             // Migration wie in der App (main.cpp), hier auf der Kopie bzw. bei --save auf der Datei selbst
             err << "Migriere Datenbank " << bh.databaseVersion() << " -> " << bh.databaseVersionSupported() << "\n";
@@ -1701,7 +1835,9 @@ int main(int argc, char *argv[])
             const QList<QPair<SqlTableModel*, int>> pruefung = {
                 {bh.modelSud(), ModelSud::NumCols},
                 {bh.modelAusruestung(), ModelAusruestung::NumCols},
-                {bh.modelMesswerte(), ModelMesswerte::NumCols}};
+                {bh.modelMesswerte(), ModelMesswerte::NumCols},
+                {bh.modelGeraete(), ModelGeraete::NumCols},
+                {bh.modelSudGeraete(), ModelSudGeraete::NumCols}};
             for (const auto& p : pruefung)
             {
                 if (p.first->columnCount() != p.second)
@@ -1757,6 +1893,16 @@ int main(int argc, char *argv[])
         {
             QTextStream out(stdout);
             int fehler = rundlaufKalibrierung(bh, out);
+            out.flush();
+            bh.discard();
+            bh.disconnectDatabase();
+            return fehler == 0 ? 0 : 3;
+        }
+
+        if (args.contains(QStringLiteral("--rundlauf-geraete")) && !save)
+        {
+            QTextStream out(stdout);
+            int fehler = rundlaufGeraete(bh, out, migriert);
             out.flush();
             bh.discard();
             bh.disconnectDatabase();
@@ -1860,6 +2006,8 @@ int main(int argc, char *argv[])
             {QStringLiteral("WeitereZutaten"), bh.modelWeitereZutaten()},
             {QStringLiteral("Wasser"), bh.modelWasser()},
             {QStringLiteral("Messwerte"), bh.modelMesswerte()},
+            {QStringLiteral("Geraete"), bh.modelGeraete()},
+            {QStringLiteral("SudGeraete"), bh.modelSudGeraete()},
         };
 
         QJsonObject root;

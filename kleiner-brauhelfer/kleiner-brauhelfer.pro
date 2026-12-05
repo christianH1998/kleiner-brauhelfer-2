@@ -63,6 +63,8 @@ SOURCES += \
     dialogs/dlgabout.cpp \
     dialogs/dlgabstract.cpp \
     dialogs/dlgausruestung.cpp \
+    dialogs/dlggeraet.cpp \
+    dialogs/dlgstueckliste.cpp \
     dialogs/dlgbewertungen.cpp \
     dialogs/dlgbrauprotokoll.cpp \
     dialogs/dlgbraumodus.cpp \
@@ -177,6 +179,8 @@ HEADERS += \
     dialogs/dlgabstract.h \
     dialogs/dlgabstract-inl.h \
     dialogs/dlgausruestung.h \
+    dialogs/dlggeraet.h \
+    dialogs/dlgstueckliste.h \
     dialogs/dlgbewertungen.h \
     dialogs/dlgbrauprotokoll.h \
     dialogs/dlgbraumodus.h \

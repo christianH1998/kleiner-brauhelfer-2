@@ -255,4 +255,37 @@ void ModelAusruestung::defaultValues(QMap<int, QVariant> &values) const
         values.insert(ColTreberaufnahme, 0.96);
     if (!values.contains(ColWhirlpoolFaktor))
         values.insert(ColWhirlpoolFaktor, 1.0);
+    if (!values.contains(ColVerfahren))
+        values.insert(ColVerfahren, static_cast<int>(Verfahren::MaischtopfLaeuterbottich));
+    if (!values.contains(ColKuehlart))
+        values.insert(ColKuehlart, static_cast<int>(Kuehlart::Tauchkuehler));
+    if (!values.contains(ColFuellgradGaerung))
+        values.insert(ColFuellgradGaerung, 80.0);
+    if (!values.contains(ColFuellgradUmfuellen))
+        values.insert(ColFuellgradUmfuellen, 90.0);
+}
+
+QString ModelAusruestung::verfahrenText(int verfahren)
+{
+    switch (static_cast<Verfahren>(verfahren))
+    {
+    case Verfahren::MaischtopfLaeuterbottich: return tr("Maischtopf und Läuterbottich");
+    case Verfahren::EinTopfLaeutereinsatz: return tr("Ein Topf mit Läutereinsatz (Läuterhexe/Senkboden)");
+    case Verfahren::DreiGefaess: return tr("Drei Gefäße (Nachgusskessel, Maischbottich, Sudpfanne)");
+    case Verfahren::BIAB: return tr("Maischebeutel (BIAB)");
+    case Verfahren::AllInOne: return tr("All-in-One-Anlage (Malzrohr)");
+    }
+    return QString();
+}
+
+QString ModelAusruestung::kuehlartText(int kuehlart)
+{
+    switch (static_cast<Kuehlart>(kuehlart))
+    {
+    case Kuehlart::Tauchkuehler: return tr("Tauchkühler");
+    case Kuehlart::Durchlaufkuehler: return tr("Gegenstrom-/Plattenkühler");
+    case Kuehlart::Wasserbad: return tr("Wasserbad");
+    case Kuehlart::OhneKuehler: return tr("Ohne Kühler (im Behälter abkühlen lassen)");
+    }
+    return QString();
 }

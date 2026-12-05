@@ -1187,3 +1187,46 @@ Korrekturen nach dem abschließenden Anwendertest (2026-12-04):
     Weckton für Rastende und Erinnerungen unterscheidet. In den Einstellungen (⚙) zwei
     Test-Knöpfe: "Weckton testen" und "Messton testen".
   - Strg+Z im Braumodus-Fenster wird nicht benötigt (Anwender-Entscheidung).
+
+==========================================================================================
+Stufe S18a – Brauanlage als Stückliste (Datenbank 2014)                        2026-12-05
+==========================================================================================
+Grundlage: Konzept doc/claude/konzept-vorbereitung-ausruestung.md (Schema vom Anwender
+freigegeben am 05.12.). S18a legt die Daten an; der Braumodus nutzt sie ab S18b/S18c.
+
+Datenbank:
+  - Version 2014. Beim ersten Öffnen wird die Datenbank automatisch aktualisiert; bestehende
+    Daten bleiben unverändert. Bestehende Anlagen erhalten "Maischtopf und Läuterbottich",
+    "Tauchkühler" und die Füllgrade 80 % / 90 %, d. h. alles verhält sich wie bisher.
+  - Geräte einer Anlage haben jetzt Art, Anzahl, Behältermaße (Durchmesser oben/unten,
+    Höhe), Volumen, Material, Hitzefestigkeit, Leistung und Wirkungsgrad (Heizquellen),
+    Standard-Einsatz je Brauschritt, Reinigungszeit und "desinfizieren".
+  - Neue Tabelle für die am Brautag eingesetzten Geräte eines Suds (wird ab S18b gefüllt).
+  - "Kopie für das Original-Programm speichern" entfernt die neuen Angaben wieder und nennt
+    sie in der Warnung.
+
+Dialog Brauanlage (Ausrüstung):
+  - Neue Felder unter Name/Typ/Bemerkung: Verfahren, Kühlung, Füllgrad Behälter (Gärung /
+    Umfüllen) und Kurzbeschreibung (erscheint später auf der Startseite des Braumodus).
+  - Geräte-Tabelle mit Spalten Art, Anzahl und Angaben (z. B. "30 L, Ø 34 × 34 cm,
+    Kunststoff PP, bis 100 °C" oder "7,0 kW").
+  - Knopf "+" öffnet sofort den Dialog "Gerät bearbeiten" (Abbrechen verwirft das neue
+    Gerät). Bearbeiten per Knopf "Bearbeiten…" oder Doppelklick auf Art/Angaben.
+    Je nach Art erscheinen nur die passenden Felder:
+      - Behälter (Topf, Läuterbottich, Gärbottich, All-in-One): Volumen, Durchmesser oben/
+        unten, Höhe (mit "Volumen aus den Maßen ≈ x L"), Material, hitzefest bis.
+        Das Material schlägt die Hitzefestigkeit vor (HDPE 80 °C, PP 100 °C).
+      - Heizquellen (Gasbrenner, Kochplatte/Induktion, Tauchsieder): Leistung je Gerät,
+        Wirkungsgrad (Vorschlag: Gas 40 %, Platte 75 %, Tauchsieder 95 %).
+      - Standard-Einsatz (Hauptguss, Maischen, Läutern, Zwischenbehälter, Kochen,
+        Whirlpool, Kühlen, Gärung, Nachguss) wird aus der Art vorgeschlagen.
+  - Knopf "Stückliste…": Übersicht der Anlage (Verfahren, Kühlung, Füllgrade,
+    Kurzbeschreibung, alle Geräte) zum Kopieren und Drucken.
+  - Mehrere Geräte mit gleicher Bezeichnung werden jetzt korrekt einzeln gelöscht.
+  - Ausdrucke (Sudinfo usw.): Tags Anlage.Verfahren, Anlage.Kuehlart,
+    Anlage.Kurzbeschreibung und je Gerät Anzahl, Art, Angaben.
+
+Tests: Build ohne Fehler; Regression gegen den Stand vor S18a ohne Abweichung (nur neue
+Felder); alle Rundlauftests und der Braumodus-Ablauf unverändert; neuer Test
+--rundlauf-geraete; Export 2009 geprüft (Schema wie Original, Original-Core öffnet die
+Kopie).

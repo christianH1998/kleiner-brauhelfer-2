@@ -607,6 +607,9 @@ void TemplateTags::erstelleTagListe(QVariantMap &ctx, int sudRow)
             ctxAnlage[QStringLiteral("Name")] = anlageName;
             ctxAnlage[QStringLiteral("KorrekturMenge")] = bh->modelAusruestung()->data(anlageIndex, ModelAusruestung::ColKorrekturMenge).toInt();
             ctxAnlage[QStringLiteral("Bemerkung")] = bh->modelAusruestung()->data(anlageIndex, ModelAusruestung::ColBemerkung).toString();
+            ctxAnlage[QStringLiteral("Verfahren")] = ModelAusruestung::verfahrenText(bh->modelAusruestung()->data(anlageIndex, ModelAusruestung::ColVerfahren).toInt());
+            ctxAnlage[QStringLiteral("Kuehlart")] = ModelAusruestung::kuehlartText(bh->modelAusruestung()->data(anlageIndex, ModelAusruestung::ColKuehlart).toInt());
+            ctxAnlage[QStringLiteral("Kurzbeschreibung")] = bh->modelAusruestung()->data(anlageIndex, ModelAusruestung::ColKurzbeschreibung).toString();
             ProxyModel modelGeraete;
             modelGeraete.setSourceModel(bh->modelGeraete());
             modelGeraete.setFilterKeyColumn(ModelGeraete::ColAusruestungAnlagenID);
@@ -615,7 +618,10 @@ void TemplateTags::erstelleTagListe(QVariantMap &ctx, int sudRow)
             liste.reserve(modelGeraete.rowCount());
             for (int row = 0; row < modelGeraete.rowCount(); ++row)
             {
-                liste << QVariantMap({{"Name", modelGeraete.data(row, ModelGeraete::ColBezeichnung)}});
+                liste << QVariantMap({{"Name", modelGeraete.data(row, ModelGeraete::ColBezeichnung)},
+                                      {"Anzahl", qMax(1, modelGeraete.data(row, ModelGeraete::ColAnzahl).toInt())},
+                                      {"Art", ModelGeraete::artText(modelGeraete.data(row, ModelGeraete::ColArt).toInt())},
+                                      {"Angaben", modelGeraete.data(row, ModelGeraete::ColInfo)}});
             }
             if (!liste.empty())
                 ctxAnlage[QStringLiteral("Geraete")] = QVariantMap({{"Liste", liste}});

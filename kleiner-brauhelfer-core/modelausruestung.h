@@ -36,6 +36,12 @@ public:
         ColWhirlpoolFaktor,
         // DB-Version 2013 (ext-s14b)
         ColHeizleistung,
+        // DB-Version 2014 (ext-s18a)
+        ColVerfahren,
+        ColKuehlart,
+        ColFuellgradGaerung,
+        ColFuellgradUmfuellen,
+        ColKurzbeschreibung,
         // virtual
         ColDeleted,
         ColMaischebottich_Volumen,
@@ -49,6 +55,30 @@ public:
         NumCols
     };
     Q_ENUM(Column)
+
+    // Brauverfahren der Anlage (ext-s18a)
+    enum class Verfahren
+    {
+        MaischtopfLaeuterbottich = 0,   // bisheriger Ablauf
+        EinTopfLaeutereinsatz = 1,      // Topf mit Laeuterhexe/Senkboden, Laeuterwuerze in Zwischenbehaelter
+        DreiGefaess = 2,                // Nachgusskessel, Maischbottich, Sudpfanne
+        BIAB = 3,                       // Maischebeutel
+        AllInOne = 4                    // Malzrohr-Anlage
+    };
+    Q_ENUM(Verfahren)
+
+    // Kuehlart der Anlage (ext-s18a)
+    enum class Kuehlart
+    {
+        Tauchkuehler = 0,               // bisheriger Ablauf
+        Durchlaufkuehler = 1,           // Gegenstrom/Platte
+        Wasserbad = 2,
+        OhneKuehler = 3                 // No-Chill im Behaelter
+    };
+    Q_ENUM(Kuehlart)
+
+    static QString verfahrenText(int verfahren);
+    static QString kuehlartText(int kuehlart);
 
 public:
 

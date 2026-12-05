@@ -30,6 +30,7 @@
 #include "modelwasseraufbereitung.h"
 #include "modelmesswerte.h"
 #include "modelausruestunghistorie.h"
+#include "modelsudgeraete.h"
 
 class Database;
 
@@ -68,6 +69,7 @@ class LIB_EXPORT Brauhelfer : public QObject
     Q_PROPERTY(ModelWasseraufbereitung* modelWasseraufbereitung READ modelWasseraufbereitung CONSTANT)
     Q_PROPERTY(ModelMesswerte* modelMesswerte READ modelMesswerte CONSTANT)
     Q_PROPERTY(ModelAusruestungHistorie* modelAusruestungHistorie READ modelAusruestungHistorie CONSTANT)
+    Q_PROPERTY(ModelSudGeraete* modelSudGeraete READ modelSudGeraete CONSTANT)
 
 public:
 
@@ -304,6 +306,7 @@ public:
     ModelWasseraufbereitung* modelWasseraufbereitung() const;
     ModelMesswerte* modelMesswerte() const;
     ModelAusruestungHistorie* modelAusruestungHistorie() const;
+    ModelSudGeraete* modelSudGeraete() const;
 
     Q_INVOKABLE int sudKopieren(int sudId, const QString& name, bool teilen = false);
     Q_INVOKABLE void sudKopierenModel(SqlTableModel* model, int colSudId, const QVariant &sudId, const QMap<int, QVariant> &overrideValues);

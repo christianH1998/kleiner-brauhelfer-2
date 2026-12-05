@@ -100,12 +100,32 @@ QList<QPair<QString, QString>> DatenbankExport::neueSpalten()
         {QStringLiteral("Maischplan"), QStringLiteral("Malze")},
         // 2013
         {QStringLiteral("Ausruestung"), QStringLiteral("Heizleistung")},
-        {QStringLiteral("Hefe"), QStringLiteral("VergaerungsgradEigen")}};
+        {QStringLiteral("Hefe"), QStringLiteral("VergaerungsgradEigen")},
+        // 2014
+        {QStringLiteral("Geraete"), QStringLiteral("Art")},
+        {QStringLiteral("Geraete"), QStringLiteral("Anzahl")},
+        {QStringLiteral("Geraete"), QStringLiteral("Volumen")},
+        {QStringLiteral("Geraete"), QStringLiteral("DurchmesserOben")},
+        {QStringLiteral("Geraete"), QStringLiteral("DurchmesserUnten")},
+        {QStringLiteral("Geraete"), QStringLiteral("Hoehe")},
+        {QStringLiteral("Geraete"), QStringLiteral("Material")},
+        {QStringLiteral("Geraete"), QStringLiteral("MaxTemperatur")},
+        {QStringLiteral("Geraete"), QStringLiteral("Leistung")},
+        {QStringLiteral("Geraete"), QStringLiteral("Wirkungsgrad")},
+        {QStringLiteral("Geraete"), QStringLiteral("Einsatz")},
+        {QStringLiteral("Geraete"), QStringLiteral("Reinigung")},
+        {QStringLiteral("Geraete"), QStringLiteral("Desinfizieren")},
+        {QStringLiteral("Geraete"), QStringLiteral("Beschreibung")},
+        {QStringLiteral("Ausruestung"), QStringLiteral("Verfahren")},
+        {QStringLiteral("Ausruestung"), QStringLiteral("Kuehlart")},
+        {QStringLiteral("Ausruestung"), QStringLiteral("FuellgradGaerung")},
+        {QStringLiteral("Ausruestung"), QStringLiteral("FuellgradUmfuellen")},
+        {QStringLiteral("Ausruestung"), QStringLiteral("Kurzbeschreibung")}};
 }
 
 QStringList DatenbankExport::neueTabellen()
 {
-    return {QStringLiteral("Messwerte"), QStringLiteral("AusruestungHistorie")};
+    return {QStringLiteral("Messwerte"), QStringLiteral("AusruestungHistorie"), QStringLiteral("SudGeraete")};
 }
 
 QStringList DatenbankExport::verluste(const QString &quelle, QString *fehler)
@@ -132,6 +152,8 @@ QStringList DatenbankExport::verluste(const QString &quelle, QString *fehler)
               tr("Messwerte aus Brauprotokoll und Braumodus: %1 (die Werte in den Braudaten bleiben)"));
     if (hatTabelle(db, QStringLiteral("AusruestungHistorie")))
         zeile(anzahl(db, QStringLiteral("SELECT COUNT(*) FROM AusruestungHistorie")), tr("Einträge im Kalibrierverlauf der Anlagen: %1"));
+    if (hatTabelle(db, QStringLiteral("SudGeraete")))
+        zeile(anzahl(db, QStringLiteral("SELECT COUNT(*) FROM SudGeraete")), tr("Zuordnungen der am Brautag eingesetzten Geräte: %1"));
     zeile(anzahl(db, QStringLiteral("SELECT COUNT(*) FROM Sud WHERE berechnungsArtHopfen=2")),
           tr("Sude mit Hopfen-Berechnung „Mengen fest, IBU berechnet“: %1 → „Keine“ (Mengen und IBU bleiben als feste Werte)"));
     spalte(QStringLiteral("Sud"), QStringLiteral("berechnungsArtMalz"), QStringLiteral("berechnungsArtMalz<>0"),
@@ -154,6 +176,12 @@ QStringList DatenbankExport::verluste(const QString &quelle, QString *fehler)
            tr("Anlagen mit Heizleistung: %1"));
     spalte(QStringLiteral("Hefe"), QStringLiteral("VergaerungsgradEigen"), QStringLiteral("VergaerungsgradEigen IS NOT NULL"),
            tr("Hefen mit eigenem Vergärungsgrad: %1"));
+    spalte(QStringLiteral("Geraete"), QStringLiteral("Art"), QStringLiteral("Art<>0 OR Anzahl<>1 OR Volumen IS NOT NULL OR Leistung IS NOT NULL OR Einsatz<>0 "
+                                                                            "OR Material IS NOT NULL OR (Beschreibung IS NOT NULL AND Beschreibung<>'')"),
+           tr("Geräte mit Angaben zu Art, Anzahl, Maßen, Material, Leistung oder Einsatz: %1 (die Bezeichnung bleibt)"));
+    spalte(QStringLiteral("Ausruestung"), QStringLiteral("Verfahren"), QStringLiteral("Verfahren<>0 OR Kuehlart<>0 OR ABS(FuellgradGaerung-80)>1e-9 "
+                                                                                    "OR ABS(FuellgradUmfuellen-90)>1e-9 OR (Kurzbeschreibung IS NOT NULL AND Kurzbeschreibung<>'')"),
+           tr("Anlagen mit Verfahren, Kühlart, Füllgraden oder Kurzbeschreibung: %1"));
     return liste;
 }
 

@@ -31,6 +31,7 @@ class ModelKategorien;
 class ModelWasseraufbereitung;
 class ModelMesswerte;
 class ModelAusruestungHistorie;
+class ModelSudGeraete;
 
 class Database
 {
@@ -81,6 +82,7 @@ private:
     ModelWasseraufbereitung* modelWasseraufbereitung;
     ModelMesswerte* modelMesswerte;
     ModelAusruestungHistorie* modelAusruestungHistorie;
+    ModelSudGeraete* modelSudGeraete;
     int mVersion;
     QSqlError mLastError;
     QList<SqlTableModel*> mModels;
