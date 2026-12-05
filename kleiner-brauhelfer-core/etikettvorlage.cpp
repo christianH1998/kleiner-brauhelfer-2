@@ -1,4 +1,6 @@
 #include "etikettvorlage.h"
+#include "brauhelfer.h"
+#include <QLocale>
 #include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
@@ -17,6 +19,7 @@ QList<Etikettvorlage::Platzhalter> Etikettvorlage::katalog()
     const QString daten = tr("Daten");
     const QString abfuellen = tr("Abfüllen");
     const QString nummer = tr("Nummerierung");
+    const QString zutaten = tr("Zutaten");
     auto p = [](const QString &g, const char *pfad, const QString &b, const QString &t, bool std = false) {
         Platzhalter x;
         x.gruppe = g;
@@ -45,7 +48,16 @@ QList<Etikettvorlage::Platzhalter> Etikettvorlage::katalog()
     l << p(daten, "Sud.Braudatum", tr("Braudatum"), tr("Gebraut am %1"), true);
     l << p(daten, "Sud.Abfuelldatum", tr("Abfülldatum"), tr("Abgefüllt am %1"));
     l << p(daten, "Fertig.ReifAb", tr("Trinkreif ab (Reifungsbeginn + Reifezeit)"), tr("Trinkreif ab %1"));
+    l << p(bier, "Etikett.Sterne", tr("Bewertung als Sterne (★★★★☆, Mittel der Bewertungen; leer ohne Bewertung)"), QStringLiteral("%1"));
     l << p(abfuellen, "Fertig.Abfuellart", tr("Art der Karbonisierung (Zucker, Speise, Spunden …)"), QStringLiteral("%1"));
+    l << p(abfuellen, "Etikett.Flaschen", tr("Anzahl Flaschen = abgefüllte Menge ÷ Flaschengröße"), tr("%1 Flaschen"));
+    l << p(abfuellen, "Etikett.Flaschengroesse", tr("Flaschengröße in L (Einstellung im Reiter Abfüllen)"), tr("%1 L"));
+    l << p(abfuellen, "Etikett.MHD", tr("Mindesthaltbarkeit = Abfülldatum + Monate (Einstellung unten)"), tr("Mindestens haltbar bis %1"));
+    l << p(abfuellen, "Etikett.MHDMonat", tr("Mindesthaltbarkeit als Monat und Jahr"), tr("Mindestens haltbar bis Ende %1"));
+    l << p(zutaten, "Etikett.Zutaten", tr("Zutatenliste aus Malz, weiteren Zutaten, Hopfen und Hefe; glutenhaltiges Getreide in "
+                                          "GROSSBUCHSTABEN (Hervorhebung der Allergene). Getreide wird aus den Malznamen erkannt – bitte prüfen."),
+                 tr("Zutaten: %1"));
+    l << p(zutaten, "Etikett.Allergene", tr("Allergene: glutenhaltiges Getreide aus den Malznamen, Milch bei Laktose"), tr("Enthält %1"));
     l << p(nummer, "n", tr("laufende Nummer des Etiketts beim Druck (1, 2, 3 …)"), tr("Nr. %1"));
     l << p(nummer, "N", tr("Anzahl der gedruckten Etiketten"), tr("von %1"));
     return l;
@@ -283,4 +295,187 @@ QList<Etikettvorlage::Befund> Etikettvorlage::pruefen(const QString &svgRoh, con
             hinweis(tr("Bild mit festem Pfad (%1): auf einem anderen Rechner fehlt es. Besser einbetten.").arg(href));
     }
     return l;
+}
+
+QString Etikettvorlage::getreide(const QString &name, bool *gluten, bool *erkannt)
+{
+    struct Art
+    {
+        const char *muster;
+        const char *getreide;
+        bool gluten;
+    };
+    // Reihenfolge wichtig: Buchweizen vor Weizen
+    static const Art arten[] = {
+        {"buchweizen|buckwheat", "Buchweizen", false},
+        {"weizen|wheat", "Weizen", true},
+        {"roggen|rye", "Roggen", true},
+        {"dinkel|spelt", "Dinkel", true},
+        {"emmer", "Emmer", true},
+        {"einkorn", "Einkorn", true},
+        {"hafer|\\boats?\\b", "Hafer", true},
+        {"\\bmais|maize|\\bcorn\\b", "Mais", false},
+        {"\\breis|\\brice\\b", "Reis", false},
+        {"hirse|millet", "Hirse", false},
+        {"sorghum", "Sorghum", false},
+    };
+    for (const Art &a : arten)
+    {
+        const QRegularExpression re(QString::fromLatin1(a.muster), QRegularExpression::CaseInsensitiveOption);
+        if (re.match(name).hasMatch())
+        {
+            if (gluten)
+                *gluten = a.gluten;
+            if (erkannt)
+                *erkannt = true;
+            return QString::fromLatin1(a.getreide);
+        }
+    }
+    if (gluten)
+        *gluten = true;
+    if (erkannt)
+        *erkannt = false;
+    return QStringLiteral("Gerste");
+}
+
+static bool geloeschtVorlage(const SqlTableModel *m, int row, int colDeleted)
+{
+    return m->data(m->index(row, colDeleted)).toBool();
+}
+
+Etikettvorlage::Daten Etikettvorlage::datenAusSud(Brauhelfer *bh, int sudRow)
+{
+    Daten d;
+    if (!bh || sudRow < 0)
+        return d;
+    ModelSud *ms = bh->modelSud();
+    const int sudId = ms->data(sudRow, ModelSud::ColID).toInt();
+    ModelMalzschuettung *mm = bh->modelMalzschuettung();
+    for (int r = 0; r < mm->rowCount(); ++r)
+        if (!geloeschtVorlage(mm, r, ModelMalzschuettung::ColDeleted) && mm->data(r, ModelMalzschuettung::ColSudID).toInt() == sudId)
+            d.malze.append({mm->data(r, ModelMalzschuettung::ColName).toString(), mm->data(r, ModelMalzschuettung::ColProzent).toDouble()});
+    ModelHopfengaben *mh = bh->modelHopfengaben();
+    for (int r = 0; r < mh->rowCount() && !d.hopfen; ++r)
+        if (!geloeschtVorlage(mh, r, ModelHopfengaben::ColDeleted) && mh->data(r, ModelHopfengaben::ColSudID).toInt() == sudId)
+            d.hopfen = true;
+    ModelWeitereZutatenGaben *mw = bh->modelWeitereZutatenGaben();
+    for (int r = 0; r < mw->rowCount(); ++r)
+        if (!geloeschtVorlage(mw, r, ModelWeitereZutatenGaben::ColDeleted) && mw->data(r, ModelWeitereZutatenGaben::ColSudID).toInt() == sudId)
+            d.zusaetze.append({mw->data(r, ModelWeitereZutatenGaben::ColName).toString(), mw->data(r, ModelWeitereZutatenGaben::ColTyp).toInt()});
+    d.zucker = ms->data(sudRow, ModelSud::ColZuckerAnteil).toDouble() > 0.0;
+    d.mengeL = ms->data(sudRow, ModelSud::Colerg_AbgefuellteBiermenge).toDouble();
+    if (d.mengeL <= 0.0)
+        d.mengeL = ms->data(sudRow, ModelSud::ColMenge).toDouble();
+    if (static_cast<Brauhelfer::SudStatus>(ms->data(sudRow, ModelSud::ColStatus).toInt()) >= Brauhelfer::SudStatus::Abgefuellt)
+        d.abfuelldatum = ms->data(sudRow, ModelSud::ColAbfuelldatum).toDate();
+    d.bewertung = ms->data(sudRow, ModelSud::ColBewertungMittel).toInt();
+    return d;
+}
+
+QVariantMap Etikettvorlage::kontext(const Daten &d)
+{
+    const QLocale loc;
+    QVariantMap m;
+    if (d.flascheL > 0.0)
+    {
+        m.insert(QStringLiteral("Flaschengroesse"), loc.toString(d.flascheL, 'f', std::fabs(d.flascheL * 10.0 - std::round(d.flascheL * 10.0)) < 1e-6 ? 1 : 2));
+        if (d.mengeL > 0.0)
+            m.insert(QStringLiteral("Flaschen"), QString::number(static_cast<int>(std::floor(d.mengeL / d.flascheL + 1e-6))));
+    }
+    if (d.abfuelldatum.isValid() && d.mhdMonate > 0)
+    {
+        const QDate mhd = d.abfuelldatum.addMonths(d.mhdMonate);
+        m.insert(QStringLiteral("MHD"), loc.toString(mhd, QLocale::ShortFormat));
+        m.insert(QStringLiteral("MHDMonat"), mhd.toString(QStringLiteral("MM.yyyy")));
+    }
+    if (d.bewertung > 0)
+    {
+        const int b = qBound(1, d.bewertung, 5);
+        m.insert(QStringLiteral("Sterne"), QString(b, QChar(0x2605)) + QString(5 - b, QChar(0x2606)));
+    }
+
+    // Zutatenliste: Wasser, Getreide (nach Anteil), weitere Zutaten, Zucker, Hopfen, Hefe
+    QStringList allergene;
+    auto allergen = [&](const QString &a) {
+        if (!allergene.contains(a))
+            allergene.append(a);
+    };
+    struct GetreideZutat
+    {
+        QString zutat;
+        QString allergen; // leer = glutenfrei
+        double anteil;
+    };
+    QList<GetreideZutat> getreideListe;
+    for (const auto &malz : d.malze)
+    {
+        bool gluten = true;
+        const QString g = getreide(malz.first, &gluten);
+        const bool flocken = malz.first.contains(QStringLiteral("flocken"), Qt::CaseInsensitive)
+                             || malz.first.contains(QStringLiteral("flake"), Qt::CaseInsensitive);
+        QString stamm = g == QStringLiteral("Gerste") ? QStringLiteral("Gersten") : g;
+        QString zutat = stamm + (flocken ? QStringLiteral("flocken") : QStringLiteral("malz"));
+        if (gluten)
+            zutat = zutat.toUpper();
+        bool vorhanden = false;
+        for (GetreideZutat &e : getreideListe)
+            if (e.zutat == zutat)
+            {
+                e.anteil += malz.second;
+                vorhanden = true;
+            }
+        if (!vorhanden)
+            getreideListe.append({zutat, gluten ? g : QString(), malz.second});
+    }
+    std::stable_sort(getreideListe.begin(), getreideListe.end(), [](const GetreideZutat &a, const GetreideZutat &b) { return a.anteil > b.anteil; });
+    QStringList liste{tr("Wasser")};
+    for (const GetreideZutat &e : std::as_const(getreideListe))
+    {
+        liste.append(e.zutat);
+        if (!e.allergen.isEmpty())
+            allergen(e.allergen);
+    }
+    bool hopfen = d.hopfen;
+    auto enthalten = [&](const QString &s) {
+        for (const QString &e : std::as_const(liste))
+            if (e.compare(s, Qt::CaseInsensitive) == 0)
+                return true;
+        return false;
+    };
+    for (const auto &z : d.zusaetze)
+    {
+        const auto typ = static_cast<Brauhelfer::ZusatzTyp>(z.second);
+        if (typ == Brauhelfer::ZusatzTyp::Hopfen)
+        {
+            hopfen = true;
+            continue;
+        }
+        if (typ == Brauhelfer::ZusatzTyp::Wasseraufbereiung || typ == Brauhelfer::ZusatzTyp::Klaermittel || z.first.trimmed().isEmpty())
+            continue;
+        QString name = z.first.trimmed();
+        bool gluten = false, erkannt = false;
+        const QString g = getreide(name, &gluten, &erkannt);
+        if (erkannt && gluten)
+        {
+            allergen(g);
+            name = name.toUpper();
+        }
+        if (QRegularExpression(QStringLiteral("laktose|lactose|milchzucker"), QRegularExpression::CaseInsensitiveOption).match(name).hasMatch())
+        {
+            allergen(tr("Milch"));
+            name = name.toUpper();
+        }
+        if (!enthalten(name))
+            liste.append(name);
+    }
+    if (d.zucker && !enthalten(tr("Zucker")))
+        liste.append(tr("Zucker"));
+    if (hopfen)
+        liste.append(tr("Hopfen"));
+    liste.append(tr("Hefe"));
+    if (!d.malze.isEmpty())
+        m.insert(QStringLiteral("Zutaten"), liste.join(QStringLiteral(", ")));
+    if (!allergene.isEmpty())
+        m.insert(QStringLiteral("Allergene"), allergene.join(QStringLiteral(", ")));
+    return m;
 }

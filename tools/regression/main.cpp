@@ -1464,7 +1464,7 @@ static int rundlaufGeraete(Brauhelfer& bh, QTextStream& out, bool migriert)
 // Warnungen, Checkliste, Wertebereiche. Alles im Speicher, am Ende verworfen.
 // ---- Rundlauftest Waermemodelle und DMS (ext-s18c) ----
 // ext-s19a: Etikettenbogen (Raster, Startposition, Seitenzahl, JSON)
-static int rundlaufEtiketten(QTextStream& out)
+static int rundlaufEtiketten(Brauhelfer& bh, QTextStream& out)
 {
     int fehler = 0;
     auto pruefe = [&](bool ok, const QString& text) {
@@ -1508,6 +1508,37 @@ static int rundlaufEtiketten(QTextStream& out)
                                               {"CO2", "6,5"}, {"Menge", "20,0"}, {"Braudatum", "01.11.26"}, {"Abfuelldatum", "15.11.26"}});
     ctx[QStringLiteral("Fertig")] = QVariantMap({{"ReifAb", "13.12.26"}, {"Abfuellart", "Speise"}});
     ctx[QStringLiteral("Tags")] = QVariantMap({{"Liste", QVariantMap({{"Brauer", "Christian"}})}, {"ListeGlobal", QVariantMap()}});
+    // ext-s19c: Etikett-Platzhalter (Flaschen, MHD, Zutaten, Allergene, Sterne)
+    Etikettvorlage::Daten daten;
+    daten.malze = {{QStringLiteral("Pilsner Malz"), 40.0}, {QStringLiteral("Weizenmalz hell"), 55.0}, {QStringLiteral("Haferflocken"), 3.0},
+                   {QStringLiteral("Buchweizenmalz"), 1.0}, {QStringLiteral("Carawheat"), 1.0}};
+    daten.zusaetze = {{QStringLiteral("Koriander"), static_cast<int>(Brauhelfer::ZusatzTyp::Gewuerz)},
+                      {QStringLiteral("Calciumchlorid"), static_cast<int>(Brauhelfer::ZusatzTyp::Wasseraufbereiung)},
+                      {QStringLiteral("Irish Moss"), static_cast<int>(Brauhelfer::ZusatzTyp::Klaermittel)},
+                      {QStringLiteral("Laktose"), static_cast<int>(Brauhelfer::ZusatzTyp::Zucker)},
+                      {QStringLiteral("Cascade"), static_cast<int>(Brauhelfer::ZusatzTyp::Hopfen)}};
+    daten.zucker = true;
+    daten.mengeL = 19.8;
+    daten.flascheL = 0.33;
+    daten.abfuelldatum = QDate(2026, 11, 30);
+    daten.mhdMonate = 6;
+    daten.bewertung = 4;
+    const QVariantMap etikett = Etikettvorlage::kontext(daten);
+    out << "  Zutaten: " << etikett.value("Zutaten").toString() << "\n";
+    pruefe(etikett.value("Zutaten").toString()
+               == QStringLiteral("Wasser, WEIZENMALZ, GERSTENMALZ, HAFERFLOCKEN, Buchweizenmalz, Koriander, LAKTOSE, Zucker, Hopfen, Hefe"),
+           QStringLiteral("Zutatenliste"));
+    pruefe(etikett.value("Allergene").toString() == QStringLiteral("Weizen, Gerste, Hafer, Milch"), QStringLiteral("Allergene"));
+    pruefe(etikett.value("Flaschen").toString() == QStringLiteral("60") && !etikett.value("Flaschengroesse").toString().isEmpty(), QStringLiteral("Flaschen"));
+    pruefe(etikett.value("MHDMonat").toString() == QStringLiteral("05.2027") && !etikett.value("MHD").toString().isEmpty(), QStringLiteral("MHD"));
+    pruefe(etikett.value("Sterne").toString() == QString(4, QChar(0x2605)) + QChar(0x2606), QStringLiteral("Sterne"));
+    Etikettvorlage::Daten leer;
+    pruefe(Etikettvorlage::kontext(leer).isEmpty(), QStringLiteral("ohne Daten keine Etikett-Werte"));
+    ctx[QStringLiteral("Etikett")] = etikett;
+    int mitZutaten = 0;
+    for (int row = 0; row < bh.modelSud()->rowCount(); ++row)
+        mitZutaten += Etikettvorlage::kontext(Etikettvorlage::datenAusSud(&bh, row)).contains(QStringLiteral("Zutaten")) ? 1 : 0;
+    out << "  Sude mit Zutatenliste: " << mitZutaten << " von " << bh.modelSud()->rowCount() << "\n";
     QList<Etikettvorlage::Platzhalter> kat = Etikettvorlage::katalog();
     for (const Etikettvorlage::Platzhalter& p : std::as_const(kat))
         pruefe(p.pfad == QStringLiteral("n") || p.pfad == QStringLiteral("N") || Etikettvorlage::wert(ctx, p.pfad).isValid(),
@@ -2333,7 +2364,7 @@ int main(int argc, char *argv[])
         if (args.contains(QStringLiteral("--rundlauf-etiketten")))
         {
             QTextStream out(stdout);
-            int fehler = rundlaufEtiketten(out);
+            int fehler = rundlaufEtiketten(bh, out);
             out.flush();
             bh.discard();
             bh.disconnectDatabase();

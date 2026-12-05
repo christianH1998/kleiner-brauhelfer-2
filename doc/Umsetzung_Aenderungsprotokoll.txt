@@ -1424,3 +1424,32 @@ Tests: --rundlauf-etiketten erweitert (Katalog, Entwurf, Prüfung). App-Test: En
 erstellt, zugeordnet, Vorschau mit Werten, Prüfung "Keine Probleme", Hilfe, Doppelklick
 im Bearbeitungsmodus (nichts gespeichert, Entwurf gelöscht, Datenbank unverändert, INI zurück).
 Hinweis: Übersetzungen (translations/*.ts) sind nicht aktualisiert.
+
+
+Stufe S19c – Etiketten: weitere Platzhalter und mehrere Motive                  2026-12-05
+-------------------------------------------------------------------------------------------
+Neue Platzhalter (im Katalog des Etiketten-Dialogs, Gruppen Bier, Abfüllen, Zutaten):
+  - {{Etikett.Flaschen}}: abgefüllte Menge ÷ Flaschengröße (Einstellung im Reiter Abfüllen);
+    {{Etikett.Flaschengroesse}} in L.
+  - {{Etikett.MHD}} / {{Etikett.MHDMonat}}: Abfülldatum + Monate. Die Monate stellt man im
+    Bereich "Platzhalter und Vorlage" ein (Standard 6). Erst ab Status abgefüllt.
+  - {{Etikett.Zutaten}}: "Wasser, GERSTENMALZ, WEIZENMALZ, …, Hopfen, Hefe". Getreide wird aus
+    den Malznamen erkannt (Weizen/Wheat, Roggen, Dinkel, Hafer, Emmer, Einkorn, Buchweizen,
+    Mais, Reis, Hirse, sonst Gerste), nach Anteil sortiert; glutenhaltiges Getreide in
+    Großbuchstaben (Hervorhebung der Allergene). Weitere Zutaten mit Namen (ohne
+    Wasseraufbereitung und Klärmittel), Zucker bei Nachgärung mit Zucker. Bitte prüfen.
+  - {{Etikett.Allergene}}: z. B. "Gerste, Weizen" (Milch bei Laktose).
+  - {{Etikett.Sterne}}: Bewertung als ★★★★☆.
+Weitere Motive auf dem Bogen (nur im Bogenraster):
+  - Liste aus Vorlage und Anzahl je Sud (gespeichert in den Einstellungen). Nach den
+    Etiketten der Vorlage oben werden die Motive im selben Raster gedruckt, z. B. Rücken-
+    etiketten. {{n}} zählt über alle Motive, {{N}} ist die Gesamtzahl. Anzeige der Bögen,
+    "Bogen füllen" und die Rückfrage zur Startposition rechnen mit der Gesamtzahl.
+Korrektur: Die Option "Trennlinie" war im Bogenraster gesperrt, wirkte aber beim Druck;
+  jetzt bedienbar (gesperrt sind nur die Abstände, die vom Bogen kommen).
+Korrektur: Nach einem Sudwechsel zeigte die Bogenanzeige die Etikettenzahl des vorigen Suds.
+
+Tests: --rundlauf-etiketten erweitert (Zutatenliste, Allergene, Flaschen, MHD, Sterne, alle
+Sude der Testdatenbank). App-Test: Platzhalterwerte im Dialog, zwei weitere Motive (Bogenanzeige
+28 Etiketten ⇒ 2 Bögen), PDF mit Motiven in der richtigen Reihenfolge und "26 / 28" auf dem
+nummerierten Motiv, Rückfrage "Zeile 2, Spalte 2"; Datenbank unverändert, INI zurückgesetzt. Hinweis: Übersetzungen (translations/*.ts) sind nicht aktualisiert.

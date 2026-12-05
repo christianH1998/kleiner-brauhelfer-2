@@ -2,11 +2,15 @@
 #define ETIKETTVORLAGE_H
 
 #include "kleiner-brauhelfer-core_global.h"
+#include <QDate>
 #include <QList>
+#include <QPair>
 #include <QString>
 #include <QStringList>
 #include <QVariant>
 #include <QVariantMap>
+
+class Brauhelfer;
 
 // Etikettvorlagen (ext-s19b): Katalog der Platzhalter, Entwurf einer SVG-Vorlage in Etikettgroesse
 // und Pruefung einer Vorlage auf Fallstricke der Qt-SVG-Anzeige (SVG Tiny 1.2).
@@ -45,6 +49,26 @@ public:
     // Pruefung einer Vorlage: unbekannte Platzhalter, zerrissene {{…}}, Fliesstext, Filter/Masken,
     // Platzhalter in style (Inkscape verwirft sie), fehlende viewBox, fehlende Bilder (basisDir)
     static QList<Befund> pruefen(const QString &svg, const QVariantMap &ctx, const QString &basisDir = QString());
+
+    // Eingaben fuer die Etikett-Platzhalter {{Etikett.*}} (ext-s19c)
+    struct Daten
+    {
+        QList<QPair<QString, double>> malze; // Name, Anteil in %
+        QList<QPair<QString, int>> zusaetze; // Name, Brauhelfer::ZusatzTyp
+        bool hopfen = false;
+        bool zucker = false;     // Zucker zur Nachgaerung
+        double mengeL = 0.0;     // abgefuellte Menge
+        double flascheL = 0.0;   // Flaschengroesse
+        QDate abfuelldatum;
+        int mhdMonate = 0;
+        int bewertung = 0;       // 0 = keine, 1..5
+    };
+    // Daten eines Suds (ohne Flaschengroesse und MHD-Monate: Einstellungen der GUI)
+    static Daten datenAusSud(Brauhelfer *bh, int sudRow);
+    // Bereich "Etikett": Flaschen, Flaschengroesse, MHD, MHDMonat, Zutaten, Allergene, Sterne
+    static QVariantMap kontext(const Daten &d);
+    // Getreide eines Malz-/Zutatennamens (Gerste, wenn nichts erkannt); gluten = glutenhaltig nach LMIV
+    static QString getreide(const QString &name, bool *gluten = nullptr, bool *erkannt = nullptr);
 };
 
 #endif // ETIKETTVORLAGE_H

@@ -23,6 +23,8 @@ class QLabel;
 class QPushButton;
 class QSpinBox;
 class QTreeWidget;
+class QTableWidget;
+class QGroupBox;
 class QFileSystemWatcher;
 class QTimer;
 class QTreeWidgetItem;
@@ -122,6 +124,19 @@ private:
     void vorlageNeuLaden(bool automatisch);
     void dateiBeobachten();
     void editorAusDateiLaden();
+    // ext-s19c: weitere Motive im Bogenraster (je Sud in den Einstellungen)
+    struct Motiv
+    {
+        QString pfad;
+        int anzahl = 1;
+    };
+    void motiveAufbauen(QVBoxLayout *layout);
+    void motiveLaden();
+    void motiveSpeichern();
+    void motiveAnzeigen();
+    QString motivPfad(const QString &pfad) const;  // aufgeloest, leer = Datei fehlt
+    int motiveAnzahl() const;                       // Summe der weiteren Motive (nur im Raster)
+    int gesamtAnzahl() const;
 
 private:
     Ui::DlgEtikett *ui;
@@ -161,6 +176,11 @@ private:
     QDateTime mEditorStand;     // Aenderungszeit der Datei beim Laden in den Editor
     bool mLadeFehler = false;
     int mWiederholungen = 0;
+    QSpinBox *mSbMhd = nullptr;
+    QGroupBox *mBoxMotive = nullptr;
+    QTableWidget *mTblMotive = nullptr;
+    QLabel *mLblMotive = nullptr;
+    QList<Motiv> mMotive;
 };
 
 #endif // DLGETIKETT_H

@@ -36,7 +36,8 @@ Abweichungen: Hilfsrahmen als Inkscape-Führungslinien (werden nicht gedruckt) s
 - **Vorlagenprüfung**: unbekannte Platzhalter, zerrissene `{{…}}` (über mehrere `tspan`), `flowRoot`, Filter/Masken; Anzeige als Liste.
 - Hilfe-Text „Eigenes Etikett mit Inkscape“ (Schritte und Fallstricke).
 
-## S19c – Erweiterungen
+## S19c – Erweiterungen – umgesetzt 05.12.
+Abweichungen: Platzhalter unter `{{Etikett.*}}`; Abfüllart gab es schon (`Fertig.Abfuellart`); Bewertung als Sterne (`Etikett.Sterne`, Zahl weiterhin `Sud.Bewertung`); weitere Motive nur im Bogenraster.
 - Neue Platzhalter: Abfüllart, Flaschen (Anzahl/Größe aus Abfüllen, soweit vorhanden), Mindesthaltbarkeit (Abfülldatum + einstellbare Monate), Zutatenliste mit Allergenhinweis (Gerste, Weizen u. a. aus Malz-Namen), Bewertung.
 - Mehrere Motive auf einem Bogen: Liste (Vorlage, Anzahl) je Sud, Druck nacheinander im Raster. Speicherort: Einstellungen (INI) je Sud – Entscheidung des Anwenders 05.12.
 - QR-Code: zurückgestellt (kein Generator in Qt), auf Nachfrage.

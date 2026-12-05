@@ -30,6 +30,9 @@
 #include <QLineEdit>
 #include <QTextBrowser>
 #include <QTreeWidget>
+#include <QTableWidget>
+#include <QJsonArray>
+#include <QJsonObject>
 #include <QFileSystemWatcher>
 #include <QTimer>
 #include <QRegularExpression>
@@ -50,6 +53,8 @@ extern Brauhelfer* bh;
 extern Settings* gSettings;
 
 DlgEtikett* DlgEtikett::Dialog = nullptr;
+
+static const char *GruppeEtikett = "DlgEtikett";
 
 DlgEtikett::DlgEtikett(QWidget *parent) :
     DlgAbstract(staticMetaObject.className(), parent),
@@ -115,6 +120,7 @@ DlgEtikett::DlgEtikett(QWidget *parent) :
 
     bogenAufbauen(ui->verticalLayout);
     vorlageAufbauen(ui->verticalLayout);
+    motiveAufbauen(ui->verticalLayout);
 
     // Aenderungen an der Vorlagendatei (z. B. Speichern in Inkscape) automatisch anzeigen
     mWatcher = new QFileSystemWatcher(this);
@@ -197,6 +203,7 @@ void DlgEtikett::onTableSelectionChanged(const QItemSelection &selected)
 
 void DlgEtikett::updateAll()
 {
+    motiveLaden();
     updateValues();
     updateTemplateFilePath();
     updateTemplateTags();
@@ -311,6 +318,14 @@ void DlgEtikett::updateTemplateTags()
 {
     mTemplateTags.clear();
     TemplateTags::erstelleTagListe(mTemplateTags, mSud->row());
+    if (mSud->row() >= 0)
+    {
+        // ext-s19c: Flaschen, MHD, Zutaten, Allergene, Sterne
+        Etikettvorlage::Daten d = Etikettvorlage::datenAusSud(bh, mSud->row());
+        d.flascheL = gSettings->value(QStringLiteral("TabAbfuellen/FlaschenGroesse"), 0.5).toDouble();
+        d.mhdMonate = gSettings->valueInGroup(GruppeEtikett, "MHDMonate", 6).toInt();
+        mTemplateTags[QStringLiteral("Etikett")] = Etikettvorlage::kontext(d);
+    }
     mTemplateTags[QStringLiteral("N")] = "N";
     mTemplateTags[QStringLiteral("n")] = "n";
     updateTags();
@@ -702,7 +717,7 @@ void DlgEtikett::printPreview()
     gSettings->endGroup();
     bogenAnzeigen();
     if (gedruckt && !mTestbogen)
-        nachDruckFragen(ui->tbAnzahl->value());
+        nachDruckFragen(gesamtAnzahl());
   #endif
 }
 
@@ -734,7 +749,7 @@ void DlgEtikett::toPdf()
     }
     gSettings->endGroup();
     if (!fileName.isEmpty())
-        nachDruckFragen(ui->tbAnzahl->value());
+        nachDruckFragen(gesamtAnzahl());
   #endif
 }
 
@@ -767,7 +782,6 @@ void DlgEtikett::updateValues()
     ui->groupBox_5->setEnabled(vorlage);
     ui->groupBox_3->setEnabled(vorlage);
     ui->groupBox->setEnabled(mSud->row() >= 0);
-    bogenAnzeigen();
     if (!ui->tbAnzahl->hasFocus())
         ui->tbAnzahl->setValue(data(ModelEtiketten::ColAnzahl).toInt());
     if (!ui->tbLabelBreite->hasFocus())
@@ -778,6 +792,7 @@ void DlgEtikett::updateValues()
         ui->tbAbstandHor->setValue(data(ModelEtiketten::ColAbstandHor).toDouble());
     if (!ui->tbAbstandVert->hasFocus())
         ui->tbAbstandVert->setValue(data(ModelEtiketten::ColAbstandVert).toDouble());
+    bogenAnzeigen();
 }
 
 void DlgEtikett::on_tbAnzahl_valueChanged(int value)
@@ -888,8 +903,6 @@ void DlgEtikett::on_tbFilter_textChanged(const QString &pattern)
 
 // ---------------------------------------------------------------------------------------------
 // ext-s19a: Etikettenbogen
-
-static const char *GruppeEtikett = "DlgEtikett";
 
 void DlgEtikett::bogenAufbauen(QVBoxLayout *layout)
 {
@@ -1176,10 +1189,17 @@ void DlgEtikett::bogenAnzeigen()
     mBtnBogenLoeschen->setEnabled(eigen);
     const bool vorlage = ui->cbAuswahl->currentIndex() != 0;
     ui->groupBox_4->setEnabled(vorlage && !raster);
-    ui->groupBox_2->setEnabled(vorlage && !raster);
+    // Trennlinie gilt auch im Bogenraster, nur die Abstaende kommen vom Bogen
+    ui->groupBox_2->setEnabled(vorlage);
+    ui->tbAbstandHor->setEnabled(!raster);
+    ui->tbAbstandVert->setEnabled(!raster);
     ui->groupBox_4->setToolTip(raster ? tr("Im Bogenraster gelten die Maße des Bogens.") : QString());
-    ui->groupBox_2->setToolTip(ui->groupBox_4->toolTip());
     mSbStartZeile->setEnabled(raster);
+    if (mBoxMotive)
+    {
+        mBoxMotive->setEnabled(raster && vorlage && mSud->row() >= 0);
+        mBoxMotive->setToolTip(raster ? QString() : tr("Weitere Motive gibt es nur im Bogenraster (Etikettenbogen oben wählen)."));
+    }
     mSbStartSpalte->setEnabled(raster);
     const QPointF vs = versatz();
     mSbVersatzX->setValue(vs.x());
@@ -1205,10 +1225,11 @@ void DlgEtikett::bogenAnzeigen()
     mSbStartSpalte->setRange(1, qMax(1, b.spalten));
     mSbStartZeile->setValue(b.zeile(start));
     mSbStartSpalte->setValue(b.spalte(start));
-    const int anzahl = ui->tbAnzahl->value();
+    const int anzahl = gesamtAnzahl();
     const int seiten = b.seiten(anzahl, start);
     QString info = QStringLiteral("<b>%1</b><br/>").arg(b.beschreibung().toHtmlEscaped());
     info += (anzahl == 1 ? tr("Druck: 1 Etikett") : tr("Druck: %1 Etiketten").arg(anzahl)) + QStringLiteral(" ")
+            + (motiveAnzahl() > 0 ? tr("(davon %1 weitere Motive)").arg(motiveAnzahl()) + QStringLiteral(" ") : QString())
             + tr("ab Zeile %1, Spalte %2").arg(b.zeile(start)).arg(b.spalte(start)) + QStringLiteral(" ⇒ ")
             + (seiten == 1 ? tr("1 Bogen") : tr("%1 Bögen").arg(seiten));
     // Seitenverhaeltnis der Vorlage gegen das Etikett
@@ -1233,8 +1254,13 @@ void DlgEtikett::bogenFuellen()
 {
     if (!rasterAktiv())
         return;
-    const int frei = bogen().proBogen() - startIndex();
-    if (frei > 0 && mSud->modelEtiketten()->rowCount() > 0)
+    const int frei = bogen().proBogen() - startIndex() - motiveAnzahl();
+    if (frei <= 0)
+    {
+        QMessageBox::information(this, windowTitle(), tr("Die weiteren Motive füllen den Bogen bereits."));
+        return;
+    }
+    if (mSud->modelEtiketten()->rowCount() > 0)
     {
         setData(ModelEtiketten::ColAnzahl, frei);
         updateValues();
@@ -1267,35 +1293,50 @@ void DlgEtikett::druckenImRaster(QPrinter *printer)
 
     const QPointF vs = versatz();
     const int n = b.proBogen();
-    const int anzahl = mTestbogen ? n : ui->tbAnzahl->value();
     const int start = mTestbogen ? 0 : startIndex();
 
-    QString svg_template;
+    // Auftraege: Vorlage des Suds, danach die weiteren Motive (ext-s19c)
+    QList<Motiv> auftraege;
     if (!mTestbogen)
     {
-        QFile file(mTemplateFilePath);
-        if (!file.open(QIODevice::ReadOnly | QIODevice::Text))
+        auftraege.append({mTemplateFilePath, ui->tbAnzahl->value()});
+        for (const Motiv &m : std::as_const(mMotive))
         {
-            if (parent)
-                parent->setEnabled(true);
-            return;
+            const QString pfad = motivPfad(m.pfad);
+            if (!pfad.isEmpty() && m.anzahl > 0)
+                auftraege.append({pfad, m.anzahl});
         }
-        svg_template = file.readAll();
-        file.close();
     }
-    const QString currentPath = QDir::currentPath();
-    if (!mTestbogen)
-        QDir::setCurrent(QFileInfo(mTemplateFilePath).absolutePath());
+    int anzahl = mTestbogen ? n : 0;
+    for (const Motiv &a : std::as_const(auftraege))
+        anzahl += a.anzahl;
 
+    const QString currentPath = QDir::currentPath();
     SvgView svgView;
     Mustache::Renderer mustacheRenderer;
     mTemplateTags[QStringLiteral("N")] = anzahl;
-    const bool constSvg = !svg_template.contains(QStringLiteral("{{n}}"));
-    if (!mTestbogen && constSvg)
-    {
-        Mustache::QtVariantContext context(mTemplateTags);
-        svgView.load(mustacheRenderer.render(svg_template, &context).toUtf8());
-    }
+    QString svg_template;
+    bool constSvg = true;
+    int auftrag = -1;
+    int auftragEnde = 0;
+    auto auftragLaden = [&]() {
+        svg_template.clear();
+        QFile file(auftraege[auftrag].pfad);
+        if (file.open(QIODevice::ReadOnly | QIODevice::Text))
+        {
+            svg_template = QString::fromUtf8(file.readAll());
+            file.close();
+        }
+        QDir::setCurrent(QFileInfo(auftraege[auftrag].pfad).absolutePath());
+        constSvg = !svg_template.contains(QStringLiteral("{{n}}"));
+        if (svg_template.isEmpty())
+            svgView.clear();
+        else if (constSvg)
+        {
+            Mustache::QtVariantContext context(mTemplateTags);
+            svgView.load(mustacheRenderer.render(svg_template, &context).toUtf8());
+        }
+    };
 
     QPainter painter(printer);
     // Koordinaten in mm ab Papierkante (Vollseite)
@@ -1325,6 +1366,13 @@ void DlgEtikett::druckenImRaster(QPrinter *printer)
             zelle = 0;
         }
         const QRectF rect(b.position(zelle) + vs, b.groesse());
+        while (!mTestbogen && i >= auftragEnde && auftrag + 1 < auftraege.size())
+        {
+            ++auftrag;
+            auftragEnde += auftraege[auftrag].anzahl;
+            if (auftraege[auftrag].anzahl > 0)
+                auftragLaden();
+        }
         if (mTestbogen)
         {
             painter.setPen(QPen(Qt::black, 0.2));
@@ -1423,6 +1471,22 @@ void DlgEtikett::vorlageAufbauen(QVBoxLayout *layout)
     mLblPlatzhalter->setWordWrap(true);
     mLblPlatzhalter->setTextInteractionFlags(Qt::TextSelectableByMouse);
     v->addWidget(mLblPlatzhalter);
+
+    QHBoxLayout *mhd = new QHBoxLayout();
+    mhd->addWidget(new QLabel(tr("Mindesthaltbarkeit = Abfülldatum +"), box));
+    mSbMhd = new SpinBox(box);
+    mSbMhd->setRange(1, 60);
+    mSbMhd->setSuffix(tr(" Monate"));
+    mSbMhd->setMinimumWidth(100);
+    mSbMhd->setToolTip(tr("Für {{Etikett.MHD}} und {{Etikett.MHDMonat}}"));
+    mSbMhd->setValue(gSettings->valueInGroup(GruppeEtikett, "MHDMonate", 6).toInt());
+    mhd->addWidget(mSbMhd);
+    mhd->addStretch();
+    v->addLayout(mhd);
+    connect(mSbMhd, &QSpinBox::valueChanged, this, [this](int wert) {
+        gSettings->setValueInGroup(GruppeEtikett, "MHDMonate", wert);
+        updateTemplateTags();
+    });
 
     QHBoxLayout *knoepfe = new QHBoxLayout();
     QPushButton *erstellen = new QPushButton(tr("Etikettvorlage erstellen…"), box);
@@ -1820,5 +1884,181 @@ void DlgEtikett::vorlageNeuLaden(bool automatisch)
     {
         mWiederholungen = 0;
     }
+    bogenAnzeigen();
+}
+
+void DlgEtikett::motiveAufbauen(QVBoxLayout *layout)
+{
+    mBoxMotive = new QGroupBox(tr("Weitere Motive auf dem Bogen"), ui->scrollAreaWidgetContents);
+    QVBoxLayout *v = new QVBoxLayout(mBoxMotive);
+    QLabel *intro = new QLabel(tr("Nach den Etiketten der Vorlage oben werden diese Motive im selben Bogenraster gedruckt, "
+                                  "z. B. Rückenetikett oder Halsschleife in Etikettgröße. {{n}} zählt über alle Motive, "
+                                  "{{N}} ist die Gesamtzahl."), mBoxMotive);
+    intro->setWordWrap(true);
+    v->addWidget(intro);
+    mTblMotive = new QTableWidget(0, 2, mBoxMotive);
+    mTblMotive->setHorizontalHeaderLabels({tr("Vorlage"), tr("Anzahl")});
+    mTblMotive->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
+    mTblMotive->horizontalHeader()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
+    mTblMotive->verticalHeader()->setVisible(false);
+    mTblMotive->setSelectionBehavior(QAbstractItemView::SelectRows);
+    mTblMotive->setSelectionMode(QAbstractItemView::SingleSelection);
+    mTblMotive->setMinimumHeight(110);
+    v->addWidget(mTblMotive);
+    QHBoxLayout *knoepfe = new QHBoxLayout();
+    QPushButton *neu = new QPushButton(tr("Motiv hinzufügen"), mBoxMotive);
+    QPushButton *weg = new QPushButton(tr("Entfernen"), mBoxMotive);
+    knoepfe->addWidget(neu);
+    knoepfe->addWidget(weg);
+    knoepfe->addStretch();
+    v->addLayout(knoepfe);
+    mLblMotive = new QLabel(mBoxMotive);
+    mLblMotive->setWordWrap(true);
+    mLblMotive->setTextFormat(Qt::RichText);
+    v->addWidget(mLblMotive);
+    layout->insertWidget(1, mBoxMotive);
+
+    connect(neu, &QPushButton::clicked, this, [this]() {
+        Motiv m;
+        m.pfad = mTemplateFilePath;
+        QDirIterator it(gSettings->dataDir(3), QStringList() << QStringLiteral("*.svg"));
+        if (m.pfad.isEmpty() && it.hasNext())
+            m.pfad = it.next();
+        mMotive.append(m);
+        motiveSpeichern();
+        motiveAnzeigen();
+        mTblMotive->selectRow(mMotive.size() - 1);
+    });
+    connect(weg, &QPushButton::clicked, this, [this]() {
+        const int row = mTblMotive->currentRow();
+        if (row < 0 || row >= mMotive.size())
+            return;
+        mMotive.removeAt(row);
+        motiveSpeichern();
+        motiveAnzeigen();
+    });
+    motiveLaden();
+}
+
+void DlgEtikett::motiveLaden()
+{
+    mMotive.clear();
+    if (mSud->row() >= 0)
+    {
+        const QJsonArray arr = QJsonDocument::fromJson(
+            gSettings->valueInGroup(GruppeEtikett, QStringLiteral("Motive/%1").arg(mSud->id())).toString().toUtf8()).array();
+        for (const QJsonValue &wert : arr)
+        {
+            const QJsonObject o = wert.toObject();
+            Motiv m;
+            m.pfad = o.value(QStringLiteral("pfad")).toString();
+            m.anzahl = o.value(QStringLiteral("anzahl")).toInt(1);
+            if (!m.pfad.isEmpty())
+                mMotive.append(m);
+        }
+    }
+    motiveAnzeigen();
+}
+
+void DlgEtikett::motiveSpeichern()
+{
+    if (mSud->row() < 0)
+        return;
+    const QString schluessel = QStringLiteral("Motive/%1").arg(mSud->id());
+    if (mMotive.isEmpty())
+    {
+        gSettings->beginGroup(GruppeEtikett);
+        gSettings->remove(schluessel);
+        gSettings->endGroup();
+        return;
+    }
+    QJsonArray arr;
+    for (const Motiv &m : std::as_const(mMotive))
+        arr.append(QJsonObject{{QStringLiteral("pfad"), m.pfad}, {QStringLiteral("anzahl"), m.anzahl}});
+    gSettings->setValueInGroup(GruppeEtikett, schluessel, QString::fromUtf8(QJsonDocument(arr).toJson(QJsonDocument::Compact)));
+}
+
+QString DlgEtikett::motivPfad(const QString &pfad) const
+{
+    QString p = pfad;
+    if (!p.isEmpty() && QDir::isRelativePath(p))
+        p = QDir::cleanPath(QDir(gSettings->databaseDir()).filePath(p));
+    return !p.isEmpty() && QFileInfo(p).isFile() ? p : QString();
+}
+
+int DlgEtikett::motiveAnzahl() const
+{
+    if (!rasterAktiv())
+        return 0;
+    int summe = 0;
+    for (const Motiv &m : mMotive)
+        if (!motivPfad(m.pfad).isEmpty())
+            summe += qMax(0, m.anzahl);
+    return summe;
+}
+
+int DlgEtikett::gesamtAnzahl() const
+{
+    return ui->tbAnzahl->value() + motiveAnzahl();
+}
+
+void DlgEtikett::motiveAnzeigen()
+{
+    if (!mTblMotive)
+        return;
+    QStringList dateien;
+    QDirIterator it(gSettings->dataDir(3), QStringList() << QStringLiteral("*.svg"));
+    while (it.hasNext())
+        dateien.append(it.next());
+    dateien.sort(Qt::CaseInsensitive);
+
+    mTblMotive->setRowCount(0);
+    mTblMotive->setRowCount(mMotive.size());
+    QStringList fehlend;
+    for (int row = 0; row < mMotive.size(); ++row)
+    {
+        ComboBox *cb = new ComboBox(mTblMotive);
+        bool gefunden = false;
+        for (const QString &datei : std::as_const(dateien))
+        {
+            cb->addItem(QFileInfo(datei).completeBaseName().replace(QLatin1Char('_'), QLatin1Char(' ')), datei);
+            if (QFileInfo(datei) == QFileInfo(mMotive[row].pfad))
+            {
+                cb->setCurrentIndex(cb->count() - 1);
+                gefunden = true;
+            }
+        }
+        if (!gefunden)
+        {
+            cb->addItem(mMotive[row].pfad, mMotive[row].pfad);
+            cb->setCurrentIndex(cb->count() - 1);
+        }
+        if (motivPfad(mMotive[row].pfad).isEmpty())
+            fehlend.append(mMotive[row].pfad);
+        mTblMotive->setCellWidget(row, 0, cb);
+        SpinBox *sb = new SpinBox(mTblMotive);
+        sb->setRange(0, 999);
+        sb->setValue(mMotive[row].anzahl);
+        mTblMotive->setCellWidget(row, 1, sb);
+        connect(cb, &QComboBox::activated, this, [this, cb, row](int index) {
+            if (row >= mMotive.size())
+                return;
+            mMotive[row].pfad = cb->itemData(index).toString();
+            motiveSpeichern();
+            bogenAnzeigen();
+        });
+        connect(sb, &QSpinBox::valueChanged, this, [this, row](int wert) {
+            if (row >= mMotive.size())
+                return;
+            mMotive[row].anzahl = wert;
+            motiveSpeichern();
+            bogenAnzeigen();
+        });
+    }
+    QString info;
+    for (const QString &f : std::as_const(fehlend))
+        info += QStringLiteral("<span style='color:#c06000;'>⚠ %1</span><br/>").arg(tr("Datei fehlt, wird nicht gedruckt: %1").arg(f).toHtmlEscaped());
+    mLblMotive->setText(info);
+    mLblMotive->setVisible(!info.isEmpty());
     bogenAnzeigen();
 }
