@@ -17,8 +17,11 @@
 //   --rundlauf-kalibrierung: Kalibrierung der Anlagen (Median/Mittel, Ausreisser, nur gemessen, Historie, Exit 0 = OK).
 //   --rundlauf-abfuellart: Rundlauftest Abfuellart (Zucker/Speise/Alkohol je Art, Rueckweg exakt, Exit 0 = OK).
 //   --braumodus: statt Dump Schrittliste/Zeitplan/Nebenaufgaben je Sud als Text in <ausgabe> (ext-s16).
+//   --anlage-standard: vorher alle Anlagen im Speicher auf Verfahren 0 / Tauchkuehler setzen (ext-s18c,
+//                      Vergleich mit dem bisherigen Ablauf).
 //   --rundlauf-braumodus: Ablauf simulieren, Fortsetzen und Entfernen pruefen (ext-s16, Exit 0 = OK).
 //   --rundlauf-vorbereitung: Startseite Braumodus (Behaelterzahl, Zuordnung, Warnungen, Checkliste) und Plausibilitaet (ext-s18b, Exit 0 = OK).
+//   --rundlauf-waerme: Abkuehl-/Aufheizmodell, Kochleistung, DMS-Schaetzung, Heizleistung je Anlage (ext-s18c, Exit 0 = OK).
 //   --rundlauf-geraete: Geraete-Stueckliste, Anlagen-Felder, SudGeraete bei Kopieren/Teilen/Loeschen (ext-s18a, Exit 0 = OK).
 //   --export2009: Kopie im Format 2009 nach <ausgabe> schreiben, Verluste ausgeben (ext-s17, Exit 0 = OK).
 //   --migrate: aeltere Datenbank vorher aktualisieren (auf der Kopie; mit --save auf der Datei).
@@ -1456,6 +1459,182 @@ static int rundlaufGeraete(Brauhelfer& bh, QTextStream& out, bool migriert)
 
 // Startseite/Brauvorbereitung und Plausibilitaet (ext-s18b): Behaelterzahl, Zuordnung speichern/laden,
 // Warnungen, Checkliste, Wertebereiche. Alles im Speicher, am Ende verworfen.
+// ---- Rundlauftest Waermemodelle und DMS (ext-s18c) ----
+static int rundlaufWaerme(Brauhelfer& bh, QTextStream& out)
+{
+    int fehler = 0;
+    auto pruefe = [&](bool ok, const QString& text) {
+        if (!ok) { out << "FEHLER " << text << "\n"; ++fehler; }
+    };
+    auto nahe = [](double w, double soll, double tol) { return std::fabs(w - soll) <= tol; };
+    const QLocale loc;
+    auto z1 = [&](double v) { return loc.toString(v, 'f', 1); };
+
+    // Abkuehlen: Modellrechnungen des Konzepts (Abschnitt 4.3)
+    BierCalc::Gefaess eimer;   // 22,5 L im Kunststoffeimer Ø 34 cm
+    eimer.volumen = 22.5; eimer.durchmesser = 34.0; eimer.emissionsgrad = 0.9;
+    BierCalc::Gefaess eimerZu = eimer; eimerZu.deckel = true;
+    const double tOffen = BierCalc::abkuehlen(76.0, 60.0, eimer, 20.0);
+    const double tZu = BierCalc::abkuehlen(76.0, 60.0, eimerZu, 20.0);
+    out << "Laeuterwuerze 22,5 L Kunststoff ab 76 °C nach 60 min: offen " << z1(tOffen) << " °C, Deckel " << z1(tZu) << " °C\n";
+    pruefe(tOffen < tZu && nahe(tOffen, 60.0, 4.0) && nahe(tZu, 66.0, 4.0), QStringLiteral("Laeuterwuerze im Zwischenbehaelter"));
+    const double t2 = BierCalc::abkuehlen(90.0, 120.0, eimerZu, 20.0);
+    const double t8 = BierCalc::abkuehlen(90.0, 480.0, eimerZu, 20.0);
+    const double t24 = BierCalc::abkuehlen(90.0, 1440.0, eimerZu, 20.0);
+    out << "No-Chill 22,5 L ab 90 °C, Deckel: 2 h " << z1(t2) << ", 8 h " << z1(t8) << ", 24 h " << z1(t24) << " °C\n";
+    pruefe(nahe(t2, 67.0, 5.0) && nahe(t8, 37.0, 5.0) && nahe(t24, 22.0, 3.0) && t2 > t8 && t8 > t24 && t24 >= 20.0,
+           QStringLiteral("No-Chill-Abkuehlkurve"));
+    BierCalc::Gefaess topf;    // 45 L, Ø 45 cm, Edelstahl
+    topf.volumen = 45.0; topf.durchmesser = 45.0; topf.emissionsgrad = 0.3;
+    const double w30 = BierCalc::abkuehlen(100.0, 30.0, topf, 20.0);
+    const double w45 = BierCalc::abkuehlen(100.0, 45.0, topf, 20.0);
+    BierCalc::Gefaess topfZu = topf; topfZu.deckel = true;
+    const double w60z = BierCalc::abkuehlen(100.0, 60.0, topfZu, 20.0);
+    out << "Topf 45 L offen: 30 min " << z1(w30) << ", 45 min " << z1(w45) << " °C; Deckel 60 min " << z1(w60z) << " °C\n";
+    pruefe(nahe(w30, 85.0, 4.0) && nahe(w45, 80.0, 4.0) && nahe(w60z, 92.0, 4.0), QStringLiteral("Whirlpoolruhe im Topf"));
+    // Gleichheit mit dem Whirlpool-Modell aus S11 (gleiche Rechnung)
+    double tWp = 0.0;
+    BierCalc::whirlpoolMinuten(45.0, 45.0, 20.0, false, 1.0, 0.0, 30.0, &tWp);
+    pruefe(std::fabs(tWp - w30) < 0.05, QStringLiteral("abkuehlen = whirlpoolMinuten"));
+    const double dauer = BierCalc::abkuehlDauer(100.0, w45, topf, 20.0);
+    pruefe(nahe(dauer, 45.0, 0.2), QStringLiteral("abkuehlDauer Umkehrung"));
+    pruefe(BierCalc::abkuehlDauer(30.0, 15.0, eimer, 20.0) < 0.0, QStringLiteral("abkuehlDauer unter Aussentemperatur"));
+    {
+        BierCalc::Gefaess g = eimerZu; g.volumen = 22.8;
+        const double d0 = BierCalc::abkuehlDauer(95.0, 20.0, g, 0.0);
+        const double d20 = BierCalc::abkuehlDauer(95.0, 21.0, g, 20.0);
+        out << "No-Chill 22,8 L 95 -> 20 °C bei 0 °C: " << z1(d0) << " min; 95 -> 21 °C bei 20 °C: " << z1(d20) << " min\n";
+        pruefe(d0 > 0.0 && d20 > d0, QStringLiteral("abkuehlDauer No-Chill"));
+    }
+
+    // Aufheizen mit Verlusten (4.2)
+    BierCalc::Gefaess hg = topf; hg.volumen = 32.0;
+    const double ohne = BierCalc::aufheizdauerLeistung(32.0, 40.0, 3.0);
+    const double mit = BierCalc::aufheizdauer(20.0, 60.0, 3.0, hg, 20.0);
+    out << "Hauptguss 32 L 20->60 °C mit 3 kW: ohne Verluste " << z1(ohne) << " min, mit Verlusten " << z1(mit) << " min\n";
+    pruefe(mit > ohne * 0.98 && mit < ohne * 1.3, QStringLiteral("Aufheizen mit Verlusten"));
+    BierCalc::Gefaess kochen = topf; kochen.volumen = 51.0; kochen.durchmesser = 46.0;
+    const double zumKochen = BierCalc::aufheizdauer(75.0, 99.0, 3.0, kochen, 20.0);
+    const double zumKochen2 = BierCalc::aufheizdauer(75.0, 99.0, 5.65, kochen, 20.0);
+    out << "Pfannevoll 51 L 75->99 °C: 3 kW " << z1(zumKochen) << " min, 5,65 kW " << z1(zumKochen2) << " min\n";
+    pruefe(zumKochen > zumKochen2 && zumKochen2 > 0.0, QStringLiteral("mehr Leistung = schneller"));
+    pruefe(BierCalc::aufheizdauer(75.0, 99.0, 0.3, kochen, 20.0) < 0.0, QStringLiteral("zu wenig Leistung erreicht das Kochen nicht"));
+    pruefe(BierCalc::aufheizdauer(20.0, 60.0, 3.0, hg, 20.0, 9.0 * BierCalc::cMalz) > mit, QStringLiteral("Malz verlaengert das Aufheizen"));
+    const double pK = BierCalc::leistungKochen(4.0, kochen, 20.0);
+    out << "Kochen halten 4 L/h: " << loc.toString(pK, 'f', 2) << " kW\n";
+    pruefe(pK > 2.5 && pK < 4.0, QStringLiteral("Leistung Kochen"));
+    pruefe(nahe(BierCalc::verdampfungBeiLeistung(pK, kochen, 20.0), 4.0, 1e-6), QStringLiteral("Verdampfung bei Leistung = Umkehrung"));
+    pruefe(BierCalc::verdampfungBeiLeistung(0.1, kochen, 20.0) == 0.0, QStringLiteral("keine Verdampfung bei wenig Leistung"));
+
+    // DMS (Konzept 8.2): 580 µg/L, Topf 48 L, Bottich 24 L
+    BierCalc::DmsEingabe d;
+    d.potential = 580.0;
+    d.topf.volumen = 48.0; d.topf.durchmesser = 46.0; d.topf.emissionsgrad = 0.3;
+    d.behaelter.volumen = 24.0; d.behaelter.durchmesser = 34.0; d.behaelter.emissionsgrad = 0.9; d.behaelter.deckel = true;
+    struct Fall { double koch, wp; bool kuehler; double soll; };
+    const Fall faelle[] = { {60, 0, false, 96}, {60, 0, true, 36}, {90, 0, false, 55}, {90, 0, true, 21},
+                            {90, 15, false, 48}, {90, 30, false, 41}, {75, 15, false, 64} };
+    for (const Fall& f : faelle)
+    {
+        BierCalc::DmsEingabe e = d;
+        e.kochdauer = f.koch; e.whirlpool = f.wp; e.kuehler = f.kuehler;
+        const BierCalc::DmsErgebnis r = BierCalc::dms(e);
+        out << "DMS " << f.koch << " min Kochen, " << f.wp << " min Whirlpool, " << (f.kuehler ? "Kuehler" : "ohne Kuehler")
+            << ": " << z1(r.wuerze) << " µg/L (Konzept " << f.soll << "), Bier " << z1(r.bierMin) << "-" << z1(r.bierMax) << "\n";
+        pruefe(r.wuerze > f.soll * 0.8 && r.wuerze < f.soll * 1.2, QStringLiteral("DMS-Fall %1/%2").arg(f.koch).arg(f.wp));
+    }
+    BierCalc::DmsEingabe e60 = d; e60.kochdauer = 60; e60.kuehler = false;
+    BierCalc::DmsEingabe e60offen = e60; e60offen.deckelAb = 80.0;
+    BierCalc::DmsEingabe e60flau = e60; e60flau.sprudelnd = 0.0;
+    pruefe(BierCalc::dms(e60offen).wuerze < BierCalc::dms(e60).wuerze, QStringLiteral("Bottich offen bis 80 °C senkt DMS"));
+    pruefe(BierCalc::dms(e60flau).wuerze > BierCalc::dms(e60).wuerze, QStringLiteral("nicht sprudelnd erhoeht DMS"));
+    pruefe(nahe(BierCalc::smmMalz(3.0), 4.0, 1e-9) && nahe(BierCalc::smmMalz(7.0), 1.5, 1e-9) && nahe(BierCalc::smmMalz(30.0), 0.5, 1e-9),
+           QStringLiteral("SMM aus Malzfarbe"));
+    pruefe(nahe(BierCalc::smmRate(90.0) / BierCalc::smmRate(100.0), 1.0 / 3.0, 0.03) &&
+           nahe(BierCalc::smmRate(80.0) / BierCalc::smmRate(100.0), 0.1, 0.01), QStringLiteral("SMM-Rate Arrhenius"));
+
+    // Je Sud: Potential, DMS-Schaetzung, effektive Leistung (keine Abstuerze, plausible Werte)
+    ModelSud* ms = bh.modelSud();
+    for (int row = 0; row < ms->rowCount(); ++row)
+    {
+        const int a = Brauvorbereitung::anlageZeile(&bh, row);
+        const QList<Brauvorbereitung::Zuordnung> z = Brauvorbereitung::zuordnung(&bh, row, a);
+        const double pot = Brauvorbereitung::dmsPotential(&bh, row);
+        const BierCalc::DmsErgebnis r = Brauvorbereitung::dmsSchaetzung(z, &bh, row, a);
+        pruefe(pot >= 0.0 && pot < 3000.0 && r.wuerze >= 0.0 && r.wuerze <= pot + 1e-9,
+               QStringLiteral("DMS Sud %1").arg(ms->data(row, ModelSud::ColSudname).toString()));
+        const double kW = Brauvorbereitung::leistungEffektiv(z, ModelGeraete::EinsatzKochen);
+        out << ms->data(row, ModelSud::ColSudname).toString() << ": DMS-Potential " << z1(pot) << " µg/L, Wuerze " << z1(r.wuerze)
+            << ", Ampel " << Brauvorbereitung::dmsAmpel(r) << ", Kochleistung " << loc.toString(kW, 'f', 2) << " kW\n";
+        QList<int> halb;
+        for (const Brauvorbereitung::Zuordnung& e : z)
+            halb << e.anzahl / 2;
+        pruefe(Brauvorbereitung::leistungEffektiv(z, ModelGeraete::EinsatzKochen, 1.0, &halb) <= kW + 1e-9, QStringLiteral("Schalter senken Leistung"));
+    }
+    // Heizquellen-Schalter (Protokoll SchrittHeizquelle + GeraetID)
+    for (int row = 0; row < ms->rowCount(); ++row)
+    {
+        const int a = Brauvorbereitung::anlageZeile(&bh, row);
+        const QList<Brauvorbereitung::Zuordnung> z = Brauvorbereitung::zuordnung(&bh, row, a);
+        const QList<int> vorschlag = Brauvorbereitung::schalterVorschlag(z, ModelGeraete::EinsatzKochen);
+        int quelle = -1;
+        for (int i = 0; i < z.size(); ++i)
+            if (vorschlag[i] > 1)
+                quelle = i;
+        if (quelle < 0)
+            continue;
+        const QVariant sudId = ms->data(row, ModelSud::ColID);
+        const QDateTime t0(QDate(2026, 12, 6), QTime(10, 0));
+        ModelMesswerte* mw = bh.modelMesswerte();
+        const int code = Brauvorbereitung::schalterCode(z[quelle]);
+        mw->anhaengen(sudId, code, 1, ModelMesswerte::MethodeUhr, t0, z[quelle].name);
+        mw->anhaengen(sudId, code, 0, ModelMesswerte::MethodeUhr, t0.addSecs(600), z[quelle].name);
+        const QList<int> vorher = Brauvorbereitung::schalterStand(z, &bh, sudId, t0.addSecs(-1), vorschlag);
+        const QList<int> mitte = Brauvorbereitung::schalterStand(z, &bh, sudId, t0.addSecs(300), vorschlag);
+        const QList<int> nachher = Brauvorbereitung::schalterStand(z, &bh, sudId, t0.addSecs(900), vorschlag);
+        pruefe(vorher == vorschlag && mitte[quelle] == 1 && nachher[quelle] == 0, QStringLiteral("Schalterstand aus dem Protokoll"));
+        const double kWAlle = Brauvorbereitung::leistungEffektiv(z, ModelGeraete::EinsatzKochen, 1.0, &vorschlag);
+        const double kWMitte = Brauvorbereitung::leistungEffektiv(z, ModelGeraete::EinsatzKochen, 1.0, &mitte);
+        pruefe(kWMitte < kWAlle, QStringLiteral("weniger Sieder = weniger Leistung"));
+        out << "Schalter: " << Brauvorbereitung::schalterText(z, vorschlag) << " = " << loc.toString(kWAlle, 'f', 2) << " kW; "
+            << Brauvorbereitung::schalterText(z, mitte) << " = " << loc.toString(kWMitte, 'f', 2) << " kW\n";
+        out << Brauvorbereitung::kochenEmpfehlung(z, &bh, row, a) << "\n";
+        break;
+    }
+    // Faktor K der Heizquellen (Kalibrierung): synthetisches Aufheizen mit 80 % der nominellen Leistung
+    for (int row = 0; row < ms->rowCount(); ++row)
+    {
+        const int a = Brauvorbereitung::anlageZeile(&bh, row);
+        if (a < 0)
+            continue;
+        const QList<Brauvorbereitung::Zuordnung> z = Brauvorbereitung::zuordnung(&bh, row, a);
+        const double nominal = Brauvorbereitung::leistungEffektiv(z, ModelGeraete::EinsatzKochen);
+        if (nominal <= 0.0)
+            continue;
+        const QVariant sudId = ms->data(row, ModelSud::ColID);
+        ModelMesswerte* mw = bh.modelMesswerte();
+        mw->entferne(sudId, ModelMesswerte::SchrittHauptguss, ModelMesswerte::GroesseDauerAufheizen);
+        const double v = 50.0;
+        const double tA = ms->data(row, ModelSud::ColAussentemperatur).toDouble();
+        const double d = BierCalc::aufheizdauer(60.0, 99.5, 0.8 * nominal, Brauvorbereitung::topf(&bh, a, v, false), tA);
+        mw->setze(sudId, ModelMesswerte::SchrittKochbeginn, ModelMesswerte::GroesseVolumen, v, ModelMesswerte::MethodeMessstab, QVariant());
+        mw->setze(sudId, ModelMesswerte::SchrittKochbeginn, ModelMesswerte::GroesseTemperatur, 60.0, ModelMesswerte::MethodeThermometer, QVariant());
+        mw->setze(sudId, ModelMesswerte::SchrittKochen, ModelMesswerte::GroesseDauerAufheizen, d, ModelMesswerte::MethodeUhr, QVariant());
+        mw->setze(sudId, ModelMesswerte::SchrittKochen, ModelMesswerte::GroesseBeginnAufheizen,
+                  ModelMesswerte::zeitWert(QDateTime(QDate(2026, 12, 1), QTime(12, 0))), ModelMesswerte::MethodeUhr, QVariant());
+        bool geschaltet = true;
+        const double k = Brauvorbereitung::heizfaktorSud(&bh, row, &geschaltet);
+        pruefe(std::fabs(k - 0.8) < 0.01, QStringLiteral("Faktor K aus Aufheizdauer"));
+        out << "Faktor K: Aufheizen 60->99,5 °C, " << loc.toString(v, 'f', 0) << " L in " << loc.toString(d, 'f', 1)
+            << " min bei nominell " << loc.toString(nominal, 'f', 2) << " kW => K = " << loc.toString(k, 'f', 3)
+            << (geschaltet ? " (Schalter protokolliert)" : " (Plan angenommen)") << "\n";
+        pruefe(std::fabs(Kalibrierung::heizfaktor(&bh, QStringLiteral("gibt es nicht")) - 1.0) < 1e-12, QStringLiteral("Faktor K ohne Historie = 1"));
+        break;
+    }
+    out << (fehler == 0 ? "Rundlauf Waerme OK\n" : "Rundlauf Waerme FEHLER\n");
+    return fehler;
+}
+
 static int rundlaufVorbereitung(Brauhelfer& bh, QTextStream& out)
 {
     int fehler = 0;
@@ -2066,6 +2245,16 @@ int main(int argc, char *argv[])
             return fehler == 0 ? 0 : 3;
         }
 
+        if (args.contains(QStringLiteral("--rundlauf-waerme")) && !save)
+        {
+            QTextStream out(stdout);
+            int fehler = rundlaufWaerme(bh, out);
+            out.flush();
+            bh.discard();
+            bh.disconnectDatabase();
+            return fehler == 0 ? 0 : 3;
+        }
+
         if (args.contains(QStringLiteral("--rundlauf-vorbereitung")) && !save)
         {
             QTextStream out(stdout);
@@ -2116,6 +2305,15 @@ int main(int argc, char *argv[])
             }
             QTextStream out(&f);
             out.setEncoding(QStringConverter::Utf8);
+            if (args.contains(QStringLiteral("--anlage-standard")))
+            {
+                ModelAusruestung* ma = bh.modelAusruestung();
+                for (int a = 0; a < ma->rowCount(); ++a)
+                {
+                    ma->setData(a, ModelAusruestung::ColVerfahren, 0);
+                    ma->setData(a, ModelAusruestung::ColKuehlart, 0);
+                }
+            }
             braumodusDump(bh, out);
             out.flush();
             bh.discard();

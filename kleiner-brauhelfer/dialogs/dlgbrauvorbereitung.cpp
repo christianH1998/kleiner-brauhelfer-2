@@ -122,6 +122,30 @@ QWidget *DlgBrauvorbereitung::seiteUebersicht()
     mLblBedarf->setTextFormat(Qt::RichText);
     mLblBedarf->setWordWrap(true);
     l->addWidget(mLblBedarf);
+    // ext-s18c: DMS (Konzept 8.2/8.3)
+    mLblDms = new QLabel(w);
+    mLblDms->setTextFormat(Qt::RichText);
+    mLblDms->setWordWrap(true);
+    l->addWidget(mLblDms);
+    mDeckelZeile = new QWidget(w);
+    QHBoxLayout *deckel = new QHBoxLayout(mDeckelZeile);
+    deckel->setContentsMargins(0, 0, 0, 0);
+    deckel->addWidget(new QLabel(tr("Behälter nach dem Ausschlagen:"), mDeckelZeile));
+    mCbDeckel = new QComboBox(mDeckelZeile);
+    mCbDeckel->addItem(tr("sofort zu (Standard)"));
+    mCbDeckel->addItem(tr("offen bis"));
+    mCbDeckel->setToolTip(tr("Standard ist „sofort zu“: Infektionsgefahr wiegt schwerer als DMS. "
+                             "Offen lassen treibt DMS aus, solange die Würze heiß ist."));
+    deckel->addWidget(mCbDeckel);
+    mSbDeckel = new QSpinBox(mDeckelZeile);
+    mSbDeckel->setRange(60, 99);
+    mSbDeckel->setValue(80);
+    mSbDeckel->setSuffix(QStringLiteral(" °C"));
+    deckel->addWidget(mSbDeckel);
+    deckel->addStretch(1);
+    connect(mCbDeckel, &QComboBox::currentIndexChanged, this, &DlgBrauvorbereitung::deckelGeaendert);
+    connect(mSbDeckel, &QSpinBox::editingFinished, this, &DlgBrauvorbereitung::deckelGeaendert);
+    l->addWidget(mDeckelZeile);
     l->addStretch(1);
     scroll->setWidget(w);
     return scroll;
@@ -408,6 +432,7 @@ void DlgBrauvorbereitung::auswertungAktualisieren()
     b += QStringLiteral("</p>");
     mLblBedarf->setText(b);
     mLblBedarfGeraete->setText(b);
+    dmsAktualisieren();
     const QStringList w = Brauvorbereitung::warnungen(mZuordnung, bh, mSud->row(), mAnlageRow, mEinstellungen.nachgussTemperatur);
     if (w.isEmpty())
     {
@@ -477,4 +502,56 @@ void DlgBrauvorbereitung::accept()
     if (!mGesperrt && mAnlageRow >= 0)
         Brauvorbereitung::speichern(mZuordnung, bh, mSud->id());
     QDialog::accept();
+}
+
+void DlgBrauvorbereitung::dmsAktualisieren()
+{
+    const int kuehlart = mAnlageRow < 0 ? 0 : bh->modelAusruestung()->data(mAnlageRow, ModelAusruestung::ColKuehlart).toInt();
+    const bool ohneKuehler = kuehlart == static_cast<int>(ModelAusruestung::Kuehlart::OhneKuehler);
+    const double deckel = Brauvorbereitung::deckelAb(bh, mSud->id());
+    const bool aufbau = mAufbau;
+    mAufbau = true;
+    mDeckelZeile->setVisible(ohneKuehler);
+    mCbDeckel->setCurrentIndex(std::isnan(deckel) ? 0 : 1);
+    if (!std::isnan(deckel))
+        mSbDeckel->setValue(qRound(deckel));
+    mSbDeckel->setEnabled(!std::isnan(deckel) && !mGesperrt);
+    mCbDeckel->setEnabled(!mGesperrt);
+    mAufbau = aufbau;
+    if (mAnlageRow < 0 || Brauvorbereitung::dmsPotential(bh, mSud->row()) <= 0.0)
+    {
+        mLblDms->clear();
+        return;
+    }
+    int ampel = 0;
+    QStringList vorschlaege;
+    const QString text = Brauvorbereitung::dmsText(mZuordnung, bh, mSud->row(), mAnlageRow, &ampel, &vorschlaege);
+    const QString farbe = ampel == 0 ? QStringLiteral("#2a7d2a") : (ampel == 1 ? QStringLiteral("#d09000") : QStringLiteral("#c00000"));
+    QString s = QStringLiteral("<h3>%1</h3><p><span style='color:%2; font-size:16pt;'>●</span> %3</p>")
+                    .arg(tr("DMS (Schätzung)"), farbe, text.toHtmlEscaped());
+    if (!vorschlaege.isEmpty())
+    {
+        s += QStringLiteral("<p>%1</p><ul>").arg(tr("Möglichkeiten:"));
+        for (const QString &v : vorschlaege)
+            s += QStringLiteral("<li>") + v.toHtmlEscaped() + QStringLiteral("</li>");
+        s += QStringLiteral("</ul>");
+    }
+    s += QStringLiteral("<p><small>%1</small></p>").arg(tr("Größenordnung aus Malzfarbe, Kochzeit, Whirlpool und Abkühlung; Annahmen ungeprüft. "
+                                                          "Die Gärung treibt 30–60 % aus."));
+    mLblDms->setText(s);
+}
+
+void DlgBrauvorbereitung::deckelGeaendert()
+{
+    if (mAufbau || mGesperrt)
+        return;
+    const bool offen = mCbDeckel->currentIndex() == 1;
+    mSbDeckel->setEnabled(offen);
+    const QVariant wert = offen ? QVariant(static_cast<double>(mSbDeckel->value())) : QVariant();
+    const double alt = Brauvorbereitung::deckelAb(bh, mSud->id());
+    if ((!offen && std::isnan(alt)) || (offen && !std::isnan(alt) && qFuzzyCompare(alt, wert.toDouble())))
+        return;
+    gUndoStack->push(new SetMesswertCommand(bh, mSud->row(), ModelMesswerte::SchrittKuehlen, ModelMesswerte::GroesseDeckelAb, wert,
+                                            ModelMesswerte::MethodeGeschaetzt, offen ? tr("Behälter offen bis") : QString()));
+    dmsAktualisieren();
 }

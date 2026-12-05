@@ -61,5 +61,11 @@ Optionen:
 
   Hefen: Braupartners Trockenhefe og und ug, dazu Hefegaben für alle Sude. Hopfen überall im Modus „Keine“, also Mengen fest.
 
+### `--rundlauf-waerme` (ext-s18c)
+Prüft die Wärmemodelle gegen die Werte des Konzepts (Abkühlen offen/mit Deckel, No-Chill, Whirlpoolruhe = `whirlpoolMinuten`, Abkühldauer als Umkehrung, Aufheizen mit/ohne Verlust, Kochleistung), die DMS-Fälle (±20 %), je Sud DMS-Potential/Ampel/Kochleistung, die Heizquellen-Schalter (Stand aus dem Protokoll, Leistung, Koch-Empfehlung) und den Faktor K (synthetisches Aufheizen mit 80 % der nominellen Leistung ⇒ K = 0,80). Nichts wird gespeichert. Exit 0 = OK.
+
+### `--braumodus --anlage-standard` (ext-s18c)
+Setzt vor dem Dump alle Anlagen im Speicher auf Verfahren 0 / Tauchkühler, um den Ablauf mit dem Stand vor S18c zu vergleichen (Unterschiede nur bei den neuen Schätzungen und den gerätebezogenen Reinigungsaufgaben).
+
 ### `--rundlauf-vorbereitung` (ext-s18b)
 Legt im Speicher eine Testanlage (Ein-Topf, ohne Kühler, Topf, Läuterhexe, 4 × Eimer 30 L PP, HDPE-Eimer 20 L bis 70 °C, Gasbrenner, 2 × Tauchsieder) an, ordnet ihr einen Sud zu und prüft: Gärbehälter = ⌈Anstellmenge / 24 L⌉, vorbereitete Eimer = Maximum aus Gärung und Zwischenbehälter, Warnung Hitzefestigkeit und zu wenig Behälter, Checkliste mit Nebenaufgaben 1/2/3/6/8, Speichern/Laden der Zuordnung (`SudGeraete`), Codes der eigenen Checklistenpunkte; außerdem die Wertebereiche der Plausibilitätsprüfung. Nichts wird gespeichert. Exit 0 = OK.

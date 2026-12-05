@@ -21,7 +21,7 @@ Desktop-App für Hobbybrauer (Rezepte, Sude, Rohstofflager, Gärverlauf, Bewertu
 - `erweiterung-rezepteingabe.md` – Phase-1-Kurzbewertung Rezepteingabe (ersetzt durch Konzept).
 - `konzept-erweiterung.md` – Phase-2-Konzept: Berechnungsmodi, Brauprotokoll, Kalibrierung, Abfüllung/Alkohol, Statistik, DB-Migration 2010, Priorisierung, offene Entscheidungen.
 - `konzept-braumodus.md` – Konzept S16 Interaktiver Braumodus (Entscheidungen 2026-11-29).
-- `konzept-vorbereitung-ausruestung.md` – Konzept S18 (Entwurf 2026-12-05): Geräte-Stückliste, Verfahren, Startseite Braumodus, Heizquellen, Abkühlmodelle, DB 2014.
+- `konzept-vorbereitung-ausruestung.md` – Konzept S18 (umgesetzt S18a–c 2026-12-05): Geräte-Stückliste, Verfahren, Startseite Braumodus, Heizquellen, Abkühlmodelle, DMS, Faktor K, DB 2014.
 - `../braumeister-spezifikation.md` – **eigenständige** Spezifikation des Braumodus (Wissen, Formeln, Schrittkatalog, Nebenaufgaben, Ablauf, Protokoll-Codes, Bedienkonzept, Prüfwerte) für eine spätere Android-App; nach jeder Braumodus-Stufe ergänzen, ohne Verweise auf Projektdateien.
 - `fachmodelle.md` – Formeln mit Einheiten, Quellen (mit Kennzeichnung geprüft/sekundär/abgeleitet/ungeklärt), Rechenbeispiele, Prüfszenarien.
 - `../Umsetzung_Aenderungsprotokoll.txt` – Anwender-Protokoll je Stufe (Änderungen, neue Features, Bedienung); **nach jeder Stufe ergänzen**.

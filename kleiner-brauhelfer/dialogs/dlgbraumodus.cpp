@@ -72,7 +72,9 @@ const QList<QPair<int, const char*>> nebenaufgabenKatalog = {
     {7, QT_TRANSLATE_NOOP("DlgBraumodus", "Treber entsorgen, Geräte reinigen")},
     {8, QT_TRANSLATE_NOOP("DlgBraumodus", "Gärbehälter reinigen/desinfizieren")},
     {9, QT_TRANSLATE_NOOP("DlgBraumodus", "Kühler vorbereiten")},
-    {10, QT_TRANSLATE_NOOP("DlgBraumodus", "Hefe vorbereiten")}};
+    {10, QT_TRANSLATE_NOOP("DlgBraumodus", "Hefe vorbereiten")},
+    {11, QT_TRANSLATE_NOOP("DlgBraumodus", "Sudpfanne reinigen")},
+    {12, QT_TRANSLATE_NOOP("DlgBraumodus", "Behälter für die Gärung ausspülen (Ein-Topf)")}};
 }
 
 DlgBraumodus::DlgBraumodus(QWidget *parent) :
@@ -589,6 +591,15 @@ void DlgBraumodus::aufbauenUi()
     kopf->addWidget(mBtnEinstellungen);
     haupt->addLayout(kopf);
 
+    // Heizquellen-Schalter (ext-s18c)
+    mHeizLeiste = new QWidget(this);
+    mHeizLayout = new QHBoxLayout(mHeizLeiste);
+    mHeizLayout->setContentsMargins(0, 0, 0, 0);
+    mLblHeiz = new QLabel(mHeizLeiste);
+    mLblHeiz->setWordWrap(true);
+    mHeizLeiste->setVisible(false);
+    haupt->addWidget(mHeizLeiste);
+
     // Inhalt (Hauptansicht + ueberlagernde Menueseite)
     mInhalt = new QWidget(this);
     haupt->addWidget(mInhalt, 1);
@@ -925,6 +936,7 @@ void DlgBraumodus::starten()
             }
         }
     }
+    heizleisteAufbauen();
     int index = 0;
     QDateTime beginn;
     bool geloescht = false;
@@ -1428,6 +1440,7 @@ void DlgBraumodus::hauptknopf()
     }
     const QDateTime now = jetzt();
     aktivieren(mAktuell + 1, mSchritte[qMin(mAktuell + 1, static_cast<int>(mSchritte.size()) - 1)].hatTimer() ? now : QDateTime());
+    heizVorschlagAnwenden();
     speichern();
     anzeigeAktualisieren();
 }
@@ -1492,6 +1505,7 @@ void DlgBraumodus::aktualisieren()
     nebenaufgabenAufbauen();
     if (mMenu->isVisible())
         menuAufbauen();
+    heizAnzeigen();
     anzeigeAktualisieren();
 }
 
@@ -2321,4 +2335,198 @@ void DlgBraumodus::einstellungenBearbeiten()
         naechsteKontrolleSetzen();
     eingabenAufbauen();
     aktualisieren();
+}
+
+// ---------------------------------------------------------------------------------------------
+// Heizquellen-Schalter (ext-s18c, Konzept 3.3): Knopf an = farbig, aus = grau; jedes Umschalten
+// wird protokolliert (Messwerte SchrittHeizquelle + GeraetID, Zwischenwert = Anzahl an).
+// ---------------------------------------------------------------------------------------------
+
+void DlgBraumodus::heizleisteAufbauen()
+{
+    qDeleteAll(mHeizButtons);
+    mHeizButtons.clear();
+    mHeizIndex.clear();
+    while (QLayoutItem *it = mHeizLayout->takeAt(0))
+    {
+        if (it->widget() && it->widget() != mLblHeiz)
+            delete it->widget();
+        delete it;
+    }
+    mAnlageRow = Brauvorbereitung::anlageZeile(bh, sudRow());
+    mGeraete = mAnlageRow >= 0 ? Brauvorbereitung::zuordnung(bh, sudRow(), mAnlageRow) : QList<Brauvorbereitung::Zuordnung>();
+    QLabel *titel = new QLabel(tr("Heizquellen:"), mHeizLeiste);
+    titel->setFont(schrift(10, true));
+    mHeizLayout->addWidget(titel);
+    for (int i = 0; i < mGeraete.size(); ++i)
+    {
+        const Brauvorbereitung::Zuordnung &g = mGeraete[i];
+        if (!ModelGeraete::istHeizquelle(g.art) || g.anzahl <= 0)
+            continue;
+        const bool gas = g.art == static_cast<int>(ModelGeraete::Art::HeizungGas);
+        QList<int> eins(mGeraete.size(), 0);
+        eins[i] = 1;
+        const double kW = Brauvorbereitung::leistungEffektiv(mGeraete, 0x1FF, 1.0, &eins);
+        for (int k = 0; k < g.anzahl; ++k)
+        {
+            QToolButton *b = new QToolButton(mHeizLeiste);
+            b->setCheckable(true);
+            b->setFont(schrift(10));
+            b->setText(QStringLiteral("%1 %2%3\n%4 kW").arg(gas ? QStringLiteral("🔥") : QStringLiteral("⚡"), g.name,
+                                                              g.anzahl > 1 ? QStringLiteral(" (%1)").arg(k + 1) : QString(),
+                                                              QLocale().toString(kW, 'f', 1)));
+            b->setToolTip(tr("Ein-/Ausschalten wird mit Uhrzeit protokolliert; die Restzeit des Aufheizens wird neu geschätzt."));
+            connect(b, &QToolButton::clicked, this, &DlgBraumodus::heizUmschalten);
+            mHeizLayout->addWidget(b);
+            mHeizButtons.append(b);
+            mHeizIndex.append(i);
+        }
+    }
+    mHeizLayout->addWidget(mLblHeiz, 1);
+    mHeizLeiste->setVisible(!mHeizButtons.isEmpty());
+    mHeizHinweis.clear();
+    heizAnzeigen();
+}
+
+QList<int> DlgBraumodus::heizStand() const
+{
+    return Brauvorbereitung::schalterStand(mGeraete, bh, sudId(), jetzt(), QList<int>(mGeraete.size(), 0));
+}
+
+void DlgBraumodus::heizAnzeigen()
+{
+    if (!mHeizLeiste || mHeizButtons.isEmpty())
+        return;
+    const QList<int> stand = heizStand();
+    QList<int> zaehler(mGeraete.size(), 0);
+    for (int b = 0; b < mHeizButtons.size(); ++b)
+    {
+        const int i = mHeizIndex[b];
+        const bool an = zaehler[i]++ < stand.value(i);
+        QToolButton *btn = mHeizButtons[b];
+        btn->setChecked(an);
+        btn->setEnabled(!gesperrt());
+        btn->setStyleSheet(an ? QStringLiteral("QToolButton { background: #ff9f1a; color: black; border: 2px solid #c06000; border-radius: 4px; padding: 2px 6px; }")
+                              : QStringLiteral("QToolButton { background: #d8d8d8; color: #606060; border: 1px solid #a0a0a0; border-radius: 4px; padding: 2px 6px; }"));
+    }
+    const double kW = Brauvorbereitung::leistungEffektiv(mGeraete, 0x1FF, Brauvorbereitung::faktorK(bh, mAnlageRow), &stand);
+    QString text = tr("%1 kW effektiv").arg(QLocale().toString(kW, 'f', 1));
+    if (!mSchritte.isEmpty() && mSchritte[mAktuell].id == QStringLiteral("k.kochen"))
+    {
+        ModelSud *ms = bh->modelSud();
+        const double soll = ms->data(sudRow(), ModelSud::ColVerdampfungsrate).toDouble();
+        const BierCalc::Gefaess topf = Brauvorbereitung::topf(bh, mAnlageRow, ms->data(sudRow(), ModelSud::ColMengeSollKochbeginn).toDouble(), false);
+        const double ist = BierCalc::verdampfungBeiLeistung(kW, topf, ms->data(sudRow(), ModelSud::ColAussentemperatur).toDouble());
+        text += QStringLiteral(" · ") + tr("Verdampfung ≈ %1 L/h (Rezept %2 L/h)").arg(QLocale().toString(ist, 'f', 1), QLocale().toString(soll, 'f', 1));
+        if (ist < 0.5)
+            text += QStringLiteral(" · ") + tr("kocht nicht sprudelnd – DMS wird kaum ausgetrieben");
+    }
+    if (!mHeizHinweis.isEmpty())
+        text += QStringLiteral("\n") + mHeizHinweis;
+    mLblHeiz->setText(text);
+}
+
+void DlgBraumodus::heizUmschalten()
+{
+    QToolButton *btn = qobject_cast<QToolButton*>(sender());
+    const int b = mHeizButtons.indexOf(btn);
+    if (b < 0 || gesperrt())
+    {
+        heizAnzeigen();
+        return;
+    }
+    const int i = mHeizIndex[b];
+    int anzahl = 0;
+    for (int k = 0; k < mHeizButtons.size(); ++k)
+        if (mHeizIndex[k] == i && mHeizButtons[k]->isChecked())
+            ++anzahl;
+    gUndoStack->push(new AddMesswertCommand(bh, sudId(), Brauvorbereitung::schalterCode(mGeraete[i]), anzahl,
+                                            ModelMesswerte::MethodeUhr, jetzt(), mGeraete[i].name));
+    mHeizHinweis.clear();
+    heizNeuSchaetzen();
+    heizAnzeigen();
+    anzeigeAktualisieren();
+}
+
+void DlgBraumodus::heizNeuSchaetzen()
+{
+    if (mSchritte.isEmpty())
+        return;
+    const Brauablauf::Schritt &s = mSchritte[mAktuell];
+    if (s.art != Brauablauf::Art::Aufheizen || s.heizBit == 0 || s.zieltemperatur <= 0.0)
+        return;
+    const QList<int> stand = heizStand();
+    const double kW = Brauvorbereitung::leistungEffektiv(mGeraete, s.heizBit, Brauvorbereitung::faktorK(bh, mAnlageRow), &stand);
+    const QDateTime now = jetzt();
+    // Temperatur jetzt: letzte Kontrollmessung dieses Schritts, sonst linear nach Plan
+    double t = -1.0;
+    ModelMesswerte *mw = bh->modelMesswerte();
+    if (s.kontrollSchritt >= 0)
+        for (int r : mw->zwischenwerte(sudId(), s.kontrollSchritt))
+            if (mw->data(r, ModelMesswerte::ColZeitstempel).toDateTime() >= mBeginn)
+                t = mw->data(r, ModelMesswerte::ColWert).toDouble();
+    if (t < 0.0 && s.starttemperatur >= 0.0)
+    {
+        const double anteil = s.solldauer > 0.0 ? qBound(0.0, mBeginn.secsTo(now) / 60.0 / s.solldauer, 1.0) : 0.0;
+        t = s.starttemperatur + (s.zieltemperatur - s.starttemperatur) * anteil;
+    }
+    if (t < 0.0)
+        return;
+    if (kW <= 0.0)
+    {
+        mPrognose = QDateTime();
+        mHeizHinweis = tr("Keine Heizquelle eingeschaltet.");
+        return;
+    }
+    ModelSud *ms = bh->modelSud();
+    const double volumen = s.heizVolumen > 0.0 ? s.heizVolumen : ms->data(sudRow(), ModelSud::ColMengeSollKochbeginn).toDouble();
+    const double malz = s.heizBit == ModelGeraete::EinsatzMaischen ? ms->data(sudRow(), ModelSud::Colerg_S_Gesamt).toDouble() * BierCalc::cMalz : 0.0;
+    const double ziel = qMin(s.zieltemperatur, 99.5);
+    const double rest = BierCalc::aufheizdauer(t, ziel, kW, Brauvorbereitung::topf(bh, mAnlageRow, volumen, false),
+                                               ms->data(sudRow(), ModelSud::ColAussentemperatur).toDouble(), malz);
+    if (rest < 0.0)
+    {
+        mPrognose = QDateTime();
+        mHeizHinweis = tr("Mit %1 kW wird %2 rechnerisch nicht erreicht.").arg(QLocale().toString(kW, 'f', 1), QLocale().toString(ziel, 'f', 0) + QStringLiteral(" °C"));
+    }
+    else
+    {
+        mPrognose = now.addSecs(qRound64(rest * 60.0));
+        mHeizHinweis = tr("Neu geschätzt mit %1 kW: Ziel ≈ %2").arg(QLocale().toString(kW, 'f', 1), uhrzeit(mPrognose));
+    }
+}
+
+void DlgBraumodus::heizVorschlagAnwenden()
+{
+    if (mSchritte.isEmpty() || mHeizButtons.isEmpty() || gesperrt())
+        return;
+    const Brauablauf::Schritt &s = mSchritte[mAktuell];
+    QList<int> vorschlag;
+    if (s.heizBit != 0 && (s.art == Brauablauf::Art::Aufheizen || s.id == QStringLiteral("k.kochen")))
+        vorschlag = Brauvorbereitung::schalterVorschlag(mGeraete, s.heizBit);
+    else if (s.phase == Brauablauf::Phase::Whirlpool || s.phase == Brauablauf::Phase::Kuehlen)
+        vorschlag = QList<int>(mGeraete.size(), 0);
+    else
+        return;
+    mHeizHinweis.clear();
+    const QList<int> stand = heizStand();
+    if (s.id == QStringLiteral("k.kochen"))
+    {
+        // Kochen: Schalter bleiben wie beim Aufheizen; Empfehlung zum Halten des Kochens
+        mHeizHinweis = Brauvorbereitung::kochenEmpfehlung(mGeraete, bh, sudRow(), mAnlageRow);
+        heizAnzeigen();
+        return;
+    }
+    if (stand != vorschlag)
+    {
+        gUndoStack->beginMacro(tr("Braumodus: Heizquellen schalten"));
+        for (int i = 0; i < mGeraete.size(); ++i)
+            if (ModelGeraete::istHeizquelle(mGeraete[i].art) && stand.value(i) != vorschlag.value(i))
+                gUndoStack->push(new AddMesswertCommand(bh, sudId(), Brauvorbereitung::schalterCode(mGeraete[i]), vorschlag.value(i),
+                                                        ModelMesswerte::MethodeUhr, jetzt(), mGeraete[i].name));
+        gUndoStack->endMacro();
+        const QString an = Brauvorbereitung::schalterText(mGeraete, vorschlag);
+        mHeizHinweis = an.isEmpty() ? tr("Heizquellen ausschalten.") : tr("Einschalten: %1").arg(an);
+    }
+    heizAnzeigen();
 }

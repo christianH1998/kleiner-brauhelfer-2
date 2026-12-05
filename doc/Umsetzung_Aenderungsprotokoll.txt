@@ -1284,3 +1284,68 @@ Warnungen, Checkliste, Wertebereiche); alle bisherigen Rundlauftests unveränder
 Regression ohne Abweichung der Rechenwerte. App-Test (Testdatenbank, nichts gespeichert): Rückfrage bei
 Vergärungsgrad 30 %, Menge 600 L, Außentemperatur 55 °C im Braumodus; "Korrigieren" bleibt
 im Feld; Startseite mit allen drei Reitern, Checkliste, Knopf "Vorbereitung".
+
+
+Stufe S18c – Ablauf je Verfahren, Heizquellen, Abkühlen, DMS, Faktor K           2026-12-05
+==========================================================================================
+Grundlage: Konzept doc/claude/konzept-vorbereitung-ausruestung.md (Abschnitte 3.3, 4, 5, 8, 9).
+Keine Datenbankänderung (Version bleibt 2014); neue Einträge im Brauprotokoll.
+
+Ablauf je Verfahren der Brauanlage (Braumodus):
+  - Ein Topf mit Läutereinsatz: Vorderwürze und Läutern in die Gärbehälter
+    ("Läutern in die Behälter"), danach "Umbau" (Treber raus, Topf ausspülen) und "Würze
+    zurückfüllen". Die Starttemperatur zum Kochen ist die im Behälter abgekühlte
+    Läuterwürze. Die Gärbehälter werden vor dem Läutern vorbereitet und danach noch
+    einmal ausgespült (neue Nebenaufgabe).
+  - Brau-im-Beutel: "Beutel ziehen", "Nachguss über den Beutel".
+  - All-in-One: "Malzrohr ziehen", "Nachguss über das Malzrohr".
+  - Maischbottich + Läuterbottich: wie bisher.
+  - Ohne Kühler: Schritt "Ausschlagen (ohne Kühler)" (heiß in den Gärbehälter,
+    Hitzefestigkeit beachten), danach "Abkühlen lassen" mit geschätzter Dauer (z. B.
+    "≈ 20 h"); der Braumodus darf geschlossen werden. Durchlaufkühler und Wasserbad haben
+    eigene Anweisungen.
+  - Nebenaufgaben nach den eingesetzten Geräten: "Treber entsorgen, … reinigen" nennt die
+    Geräte und deren Reinigungszeit; "Gärbehälter reinigen" nennt die Behälter mit Anzahl;
+    neu "Sudpfanne reinigen" nach dem Ausschlagen; "Kühler anschließen" entfällt ohne Kühler.
+  - Hitzefestigkeit: Ist die Würze beim Ausschlagen zu heiß für den Behälter, schlägt die
+    Warnung vor, wie lange sie noch offen im Topf stehen sollte.
+
+Heizquellen-Schalter (Braumodus, Kopfzeile):
+  - Je Stück einer Heizquelle ein Knopf (an = orange). Daneben die effektive Leistung,
+    beim Kochen die damit erreichbare Verdampfung bzw. eine Warnung, wenn es nicht kocht.
+  - Beim Start eines Aufheizschritts werden die eingeplanten Quellen automatisch
+    eingeschaltet, im Whirlpool und beim Kühlen alle aus. Beim Kochen erscheint, welche
+    Quellen zum Halten des Kochens reichen (z. B. "≈ 2,8 kW, z. B. Gasbrenner").
+  - Jeder Schaltvorgang steht im Brauprotokoll ("Heizquelle: Gasbrenner – eingeschaltet
+    ab 18:08: 1"); nach dem Schalten wird die Aufheizzeit neu geschätzt.
+  - Ohne kalibrierte Heizleistung der Anlage wird die Aufheizzeit zum Kochen aus den
+    Heizquellen mit Wärmeverlusten geschätzt (statt Richtwert 1 K/min).
+
+DMS-Schätzung:
+  - Startseite (Übersicht) und Schritt Kochen zeigen eine Ampel mit dem geschätzten
+    DMS-Gehalt im Bier (z. B. "≈ 21–37 µg/L", gelb) und bei gelb/rot Möglichkeiten mit dem
+    jeweils neu gerechneten Wert: länger kochen, Behälter bis 80 °C offen lassen (nur ohne
+    Kühler), sprudelnd und offen kochen.
+  - Ohne Kühler auf der Startseite: "Behälter nach dem Ausschlagen: sofort zu (Standard) /
+    offen bis … °C". Die Wahl steht im Brauprotokoll (Kühlen: "Behälter offen bis") und
+    ändert die Anweisung im Schritt "Abkühlen lassen".
+  - Es ist eine Größenordnung aus Malzfarbe, Kochzeit, Whirlpool und Abkühlung; die
+    Annahmen sind ungeprüft.
+
+Kalibrierung "Faktor Heizquellen":
+  - Neuer Parameter im Dialog Kalibrierung. Aus gebrauten Suden mit gemessener
+    Temperatur vor dem Aufheizen und Aufheizdauer (Hauptguss, Kochen) wird verglichen, wie
+    schnell es tatsächlich ging und wie schnell es mit den eingeschalteten Heizquellen
+    rechnerisch gehen müsste. K = 0,8 heißt: die Quellen bringen 80 % der rechnerischen
+    Leistung. "Übernehmen" speichert K im Verlauf der Anlage; er wirkt auf alle
+    Heizquellen-Schätzungen. Ohne Übernahme gilt 1.
+
+Tests: neuer Test --rundlauf-waerme (Abkühl-/Aufheizmodell, Kochleistung, DMS-Fälle aus dem
+Konzept, Heizquellen-Schalter, Faktor K aus synthetischem Aufheizen = 0,80); alle
+bisherigen Rundlauftests grün; Regression der Rechenwerte ohne Abweichung; Ablauf mit
+Verfahren 0 / Tauchkühler bis auf die neuen Schätzungen (Aufheizzeit aus Heizquellen, DMS)
+und die gerätebezogenen Reinigungsaufgaben unverändert (--braumodus --anlage-standard).
+App-Test (Testdatenbank, nichts gespeichert): Startseite mit DMS-Ampel (gelb ⇒ grün bei
+"offen bis 80 °C"), Heizquellen-Knöpfe (4,2 kW mit Gasbrenner + 1 Tauchsieder),
+Schaltvorgänge und "Behälter offen bis" im Brauprotokoll.
+Hinweis: Übersetzungen (translations/*.ts) sind nicht aktualisiert.

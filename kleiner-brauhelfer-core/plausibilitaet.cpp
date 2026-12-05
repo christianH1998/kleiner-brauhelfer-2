@@ -31,7 +31,7 @@ Plausibilitaet::Bereich Plausibilitaet::heizleistungEffektiv() { return bereich(
 Plausibilitaet::Bereich Plausibilitaet::messwert(int schritt, int groesse, double maxVolumen)
 {
     const bool maischschritt = schritt >= ModelMesswerte::SchrittMaischschritt && schritt < ModelMesswerte::SchrittHopfengabe;
-    const bool dekoktion = schritt >= ModelMesswerte::SchrittDekoktion;
+    const bool dekoktion = schritt >= ModelMesswerte::SchrittDekoktion && schritt < ModelMesswerte::SchrittHeizquelle;
     switch (groesse)
     {
     case ModelMesswerte::GroesseTemperatur:
@@ -61,6 +61,8 @@ Plausibilitaet::Bereich Plausibilitaet::messwert(int schritt, int groesse, doubl
         b.abweichungRel = 0.2;
         return b;
     }
+    case ModelMesswerte::GroesseDeckelAb:
+        return bereich(60, 100, QStringLiteral("°C"), 0);
     case ModelMesswerte::GroesseDauerAufheizen:
         return bereich(0, 240, QStringLiteral("min"), 0);
     case ModelMesswerte::GroesseDauerRast:

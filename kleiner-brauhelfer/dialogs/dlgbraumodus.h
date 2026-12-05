@@ -6,6 +6,7 @@
 #include <QSet>
 #include <QTimer>
 #include "brauablauf.h"
+#include "brauvorbereitung.h"
 
 class SudObject;
 class QLabel;
@@ -19,6 +20,7 @@ class QGridLayout;
 class QTreeWidget;
 class QTreeWidgetItem;
 class QButtonGroup;
+class QHBoxLayout;
 
 // Interaktiver Braumodus (ext-s16a): fuehrt Schritt fuer Schritt durch den Brautag.
 // Hauptansicht = aktueller Schritt mit Sollwerten, Timer und Hauptknopf; Schrittliste/Verlauf als
@@ -62,6 +64,8 @@ private slots:
     void neuBeginnen();
     // Startseite (ext-s18b): Uebersicht, Geraete je Brauschritt, Checkliste
     void vorbereitungZeigen();
+    // Heizquellen-Schalter (ext-s18c)
+    void heizUmschalten();
 
 private:
     struct Karte
@@ -167,6 +171,20 @@ private:
     QLabel *mLblBrautag;
     QToolButton *mBtnEinstellungen;
     QToolButton *mBtnVorbereitung = nullptr;
+    // Heizquellen-Schalter (ext-s18c): ein Knopf je Stueck einer eingeplanten Heizquelle
+    QWidget *mHeizLeiste = nullptr;
+    QHBoxLayout *mHeizLayout = nullptr;
+    QLabel *mLblHeiz = nullptr;
+    QList<QToolButton*> mHeizButtons;
+    QList<int> mHeizIndex;                       // Index in mGeraete je Knopf
+    QList<Brauvorbereitung::Zuordnung> mGeraete;
+    int mAnlageRow = -1;
+    QString mHeizHinweis;
+    void heizleisteAufbauen();
+    QList<int> heizStand() const;
+    void heizAnzeigen();
+    void heizNeuSchaetzen();
+    void heizVorschlagAnwenden();
     QFrame *mRahmen;
     QLabel *mLblPhase;
     QLabel *mLblTitel;

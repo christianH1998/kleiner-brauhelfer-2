@@ -3,6 +3,7 @@
 
 // auskommentieren falls nicht als teil von kleiner-brauhelfer-core kompiliert
 #include "kleiner-brauhelfer-core_global.h"
+#include <limits>
 
 #ifdef QT_CORE_LIB
   #include <QObject>
@@ -468,6 +469,106 @@ public:
      * @return Leistung [kW]
      */
     Q_INVOKABLE static double heizleistung(double V, double dT, double minuten);
+
+    // ---------------------------------------------------------------------------------------
+    // Waermemodelle fuer Behaelter (ext-s18c, Konzept konzept-vorbereitung-ausruestung.md 4.2/4.3)
+    // Grundlage ist das Whirlpool-Modell aus ext-s11 (Verdunstung, Konvektion, Strahlung).
+    // ---------------------------------------------------------------------------------------
+
+    // Runder Behaelter mit Fuellung
+    struct Gefaess
+    {
+        double volumen = 0.0;       // Fuellung [L]
+        double durchmesser = 0.0;   // Innendurchmesser [cm]
+        bool deckel = false;        // abgedeckt (keine Verdunstung)
+        double emissionsgrad = 0.3; // Wand/Deckel: Metall 0,3, Kunststoff/Emaille/Glas 0,9
+    };
+
+    /**
+     * @brief Waermeverlust eines Gefaesses bei Temperatur T [W]
+     * @param verdunstung false = ohne Verdunstung der offenen Oberflaeche (Kochen: die Verdampfung
+     *        wird getrennt aus der Verdampfungsrate gerechnet)
+     */
+    static double waermeverlust(double T, const Gefaess &g, double tAussen, bool verdunstung = true);
+
+    /**
+     * @brief Temperatur nach freier Abkuehlung (Euler-Schritte 6 s)
+     * @param faktor Korrekturfaktor Waermeverlust (Kalibrierung, 1 = unkalibriert)
+     */
+    static double abkuehlen(double T0, double minuten, const Gefaess &g, double tAussen, double faktor = 1.0);
+
+    /**
+     * @brief Dauer der freien Abkuehlung von T0 bis tZiel [min]; -1 = nicht innerhalb maxMinuten
+     */
+    static double abkuehlDauer(double T0, double tZiel, const Gefaess &g, double tAussen, double faktor = 1.0,
+                               double maxMinuten = 4320.0);
+
+    /**
+     * @brief Aufheizdauer mit Waermeverlusten: C·dT/dt = P − Verlust(T) [min]
+     * @param kW effektive Heizleistung [kW]
+     * @param cZusatz zusaetzliche Waermekapazitaet [kJ/K] (z. B. Malz 1,7 kJ/(kg·K), Annahme [U])
+     * @return Dauer [min]; -1 = Ziel wird nicht erreicht (Leistung <= Verlust) bzw. nicht in 600 min
+     */
+    static double aufheizdauer(double T0, double tZiel, double kW, const Gefaess &g, double tAussen,
+                               double cZusatz = 0.0, double faktor = 1.0);
+
+    /**
+     * @brief Leistung, um mit der Verdampfungsrate zu kochen [kW]
+     * Verdampfung [L/h] · 2257 kJ/kg / 3600 + Verlust bei 100 °C ohne Verdunstung
+     */
+    static double leistungKochen(double verdampfung, const Gefaess &g, double tAussen, double faktor = 1.0);
+
+    /**
+     * @brief Verdampfungsrate bei gegebener Kochleistung [L/h] (Umkehrung von leistungKochen, >= 0)
+     */
+    static double verdampfungBeiLeistung(double kW, const Gefaess &g, double tAussen, double faktor = 1.0);
+
+    // ---------------------------------------------------------------------------------------
+    // DMS-Schaetzung (ext-s18c, Konzept Abschnitt 8; Groessenordnungen, Annahmen [U])
+    // ---------------------------------------------------------------------------------------
+
+    /**
+     * @brief SMM-Gehalt (DMS-Vorlaeufer) eines Malzes aus der Farbe [mg/kg]
+     * <= 4 EBC: 4 (Pilsner), 7 EBC: 1,5, >= 15 EBC: 0,5; dazwischen linear [S/U]
+     */
+    Q_INVOKABLE static double smmMalz(double ebc);
+
+    /**
+     * @brief Geschwindigkeitskonstante SMM -> DMS [1/min]
+     * Halbwertszeit 38 min bei 100 °C, Arrhenius E_a = 124 kJ/mol; unter 70 °C vernachlaessigt
+     */
+    Q_INVOKABLE static double smmRate(double T);
+
+    struct DmsEingabe
+    {
+        double potential = 0.0;      // SMM in der Wuerze als DMS-Aequivalent [µg/L]
+        double kochdauer = 60.0;     // [min]
+        double sprudelnd = 1.0;      // 1 = sprudelnd kochen, 0 = nur am Sieden (Austreiben langsam)
+        double whirlpool = 0.0;      // Ruhe nach Kochende [min]
+        Gefaess topf;                // Topf waehrend der Whirlpoolruhe (Deckel ja/nein)
+        bool kuehler = true;         // mit Kuehler: in kuehlMinuten linear unter 60 °C
+        double kuehlMinuten = 10.0;
+        Gefaess behaelter;           // ohne Kuehler: Behaelter mit Fuellung nach Aufteilung
+        double deckelAb = std::numeric_limits<double>::quiet_NaN();   // ohne Kuehler: offen bis zu dieser Temperatur [°C], NaN = sofort zu
+        double tAussen = 20.0;
+        double faktor = 1.0;         // Korrektur Waermeverlust
+        double umfuellVerlust = 3.0; // ohne Kuehler: Temperaturverlust beim Ausschlagen [K], Annahme [U]
+    };
+
+    struct DmsErgebnis
+    {
+        double wuerze = 0.0;         // DMS in der Wuerze vor der Gaerung [µg/L]
+        double bierMin = 0.0;        // im Bier nach Austreiben durch die Gaerung (−60 %) [µg/L]
+        double bierMax = 0.0;        // im Bier (−30 %) [µg/L]
+        double ausschlagTemperatur = 0.0; // Temperatur nach der Whirlpoolruhe [°C]
+    };
+
+    /**
+     * @brief DMS-Verlauf Kochen -> Whirlpool -> Kuehlen bzw. Abkuehlen im Behaelter
+     * SMM zerfaellt mit smmRate(T); freies DMS wird ausgetrieben: sprudelnd Halbwertszeit 5 min,
+     * offen ohne Kochen 60 min, abgedeckt nicht [U].
+     */
+    static DmsErgebnis dms(const DmsEingabe &e);
 };
 
 #endif // BIERCALC_H

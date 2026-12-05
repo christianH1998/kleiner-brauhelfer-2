@@ -71,3 +71,8 @@ Verifiziert gegen `kleiner-brauhelfer/data/kb_daten.sqlite` (Template-DB, urspr�
 ## Ergänzung S18b (ohne DB-Änderung)
 - `Messwerte.Schritt` 500 + n (`ModelMesswerte::SchrittVorbereitung`): abgehakter Punkt der Checkliste der Braumodus-Startseite, Größe Beginn (Unix-Sekunden), `Bemerkung` = Text des Punkts (Zuordnung über den Text, n = erster freier Code).
 - `SudGeraete` wird beim Bestätigen der Startseite geschrieben (`Brauvorbereitung::speichern`, ersetzt die Zeilen des Suds); gelesen von `Brauvorbereitung::zuordnung` (gilt nur, wenn die Geräte zur aktuellen Anlage gehören).
+
+## Ergänzung S18c (ohne DB-Änderung)
+- `Messwerte`: Schritt `SchrittHeizquelle = 10000` + `Geraete.ID` (Größe `GroesseZwischenwert`, Wert = Anzahl eingeschaltet, Zeitstempel = Schaltzeit, Bemerkung = Gerätename). Dekoktions-Codes damit auf 1000 … 9999 begrenzt (`Plausibilitaet`).
+- `Messwerte`: Größe `GroesseDeckelAb = 11` (nur Schritt Kühlen, ohne Kühler): Behälter offen bis °C; fehlt = sofort zu. Kein Sud-Feld.
+- `AusruestungHistorie`: Parameter 6 = Faktor K der Heizquellen (`Kalibrierung::Heizfaktor`). Keine Spalte in `Ausruestung`; gültig ist der neueste Eintrag der Anlage (`Kalibrierung::heizfaktor`), sonst 1. Das Original-Programm ignoriert den Eintrag.

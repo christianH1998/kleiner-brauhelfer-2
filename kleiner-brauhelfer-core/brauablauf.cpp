@@ -1,6 +1,7 @@
 #include "brauablauf.h"
 #include "brauhelfer.h"
 #include "biercalc.h"
+#include "brauvorbereitung.h"
 #include <QLocale>
 #include <QMap>
 #include <algorithm>
@@ -34,6 +35,15 @@ QString grad(double t)
 QString minuten(double m)
 {
     return zahl(m, 0) + QStringLiteral(" min");
+}
+
+// lange Dauer als "x h y min" (ext-s18c)
+QString stunden(double m)
+{
+    if (m < 120.0)
+        return minuten(m);
+    const int g = qRound(m);
+    return g % 60 == 0 ? QStringLiteral("%1 h").arg(g / 60) : QStringLiteral("%1 h %2 min").arg(g / 60).arg(g % 60);
 }
 
 int standardMethode(int groesse)
@@ -165,6 +175,34 @@ QList<Brauablauf::Schritt> Brauablauf::erzeugen(Brauhelfer *bh, int sudRow, cons
     ModelHefegaben *mhe = bh->modelHefegaben();
     const QList<int> hefen = zeilenSud(mhe, ModelHefegaben::ColSudID, ModelHefegaben::ColDeleted, sudId);
 
+    // Verfahren und Kuehlart der Anlage, eingeplante Geraete (ext-s18c)
+    const int anlageRow = Brauvorbereitung::anlageZeile(bh, sudRow);
+    const int verfahren = anlageRow >= 0 ? bh->modelAusruestung()->data(anlageRow, ModelAusruestung::ColVerfahren).toInt() : 0;
+    const int kuehlart = anlageRow >= 0 ? bh->modelAusruestung()->data(anlageRow, ModelAusruestung::ColKuehlart).toInt() : 0;
+    const bool einTopf = verfahren == static_cast<int>(ModelAusruestung::Verfahren::EinTopfLaeutereinsatz);
+    const bool biab = verfahren == static_cast<int>(ModelAusruestung::Verfahren::BIAB);
+    const bool allInOne = verfahren == static_cast<int>(ModelAusruestung::Verfahren::AllInOne);
+    const bool ohneKuehler = kuehlart == static_cast<int>(ModelAusruestung::Kuehlart::OhneKuehler);
+    const QList<Brauvorbereitung::Zuordnung> geraete = anlageRow >= 0 ? Brauvorbereitung::zuordnung(bh, sudRow, anlageRow)
+                                                                      : QList<Brauvorbereitung::Zuordnung>();
+    auto geraeteText = [&](int bit, int anzahl) {
+        QStringList teile;
+        for (const Brauvorbereitung::Zuordnung &g : geraete)
+            if ((g.einsatz & bit) && g.anzahl > 0 && ModelGeraete::istBehaelter(g.art))
+            {
+                const int n = anzahl > 0 ? qMin(anzahl, g.anzahl) : g.anzahl;
+                teile << (n > 1 ? QStringLiteral("%1 × %2").arg(n).arg(g.name) : g.name);
+                if (anzahl > 0 && (anzahl -= n) <= 0)
+                    break;
+            }
+        return teile.join(QStringLiteral(" + "));
+    };
+    const Brauvorbereitung::Bedarf bedarfZw = einTopf ? Brauvorbereitung::bedarfZwischen(geraete, bh, sudRow, anlageRow)
+                                                      : Brauvorbereitung::Bedarf();
+    QString zwischenText = geraeteText(ModelGeraete::EinsatzZwischenbehaelter, bedarfZw.benoetigt);
+    if (zwischenText.isEmpty())
+        zwischenText = tr("die Zwischenbehälter");
+
     auto zutatText = [&](int r) { return zutatZeile(mz, r); };
     auto hopfenText = [&](int r) {
         return mh->data(r, ModelHopfengaben::ColName).toString() + QStringLiteral(" ") +
@@ -217,6 +255,8 @@ QList<Brauablauf::Schritt> Brauablauf::erzeugen(Brauhelfer *bh, int sudRow, cons
         s.phase = Phase::Hauptguss;
         s.art = Art::Aufheizen;
         s.titel = tr("Hauptguss aufheizen");
+        s.heizBit = ModelGeraete::EinsatzHauptguss;
+        s.heizVolumen = hgEinmaischen;
         s.anweisung = tr("Hauptguss auf die Einmaischtemperatur des Wassers aufheizen.");
         s.knopf = tr("Temperatur erreicht");
         s.zieltemperatur = tEinmaischWasser;
@@ -312,6 +352,7 @@ QList<Brauablauf::Schritt> Brauablauf::erzeugen(Brauhelfer *bh, int sudRow, cons
             s.id = pfx + id;
             s.phase = Phase::Maischen;
             s.art = Art::Aufheizen;
+            s.heizBit = ModelGeraete::EinsatzMaischen;
             s.titel = titel;
             s.anweisung = tr("Unter Rühren auf %1 aufheizen.").arg(grad(ziel));
             s.knopf = tr("Temperatur erreicht");
@@ -490,6 +531,22 @@ QList<Brauablauf::Schritt> Brauablauf::erzeugen(Brauhelfer *bh, int sudRow, cons
         s.art = Art::Handlung;
         s.titel = tr("Umfüllen in den Läuterbottich");
         s.anweisung = tr("Maische in den Läuterbottich umfüllen.");
+        if (einTopf)
+        {
+            s.titel = tr("Läutern vorbereiten");
+            s.anweisung = tr("Rührer und Thermometer heraus, Schlauch an den Hahn, %1 bereitstellen. "
+                             "Die Maische bleibt im Topf auf dem Läutereinsatz.").arg(zwischenText);
+        }
+        else if (biab)
+        {
+            s.titel = tr("Beutel ziehen");
+            s.anweisung = tr("Maischebeutel hochziehen und über dem Topf abtropfen lassen (nicht auspressen).");
+        }
+        else if (allInOne)
+        {
+            s.titel = tr("Malzrohr ziehen");
+            s.anweisung = tr("Malzrohr anheben und über dem Kessel abtropfen lassen.");
+        }
         s.knopf = (ruhe > 0.0 || farbmalz >= 0) ? tr("Läuterruhe starten") : tr("Weiter");
         s.richtzeit = 2.0 * e.richtzeitHandgriff;
         liste.append(s);
@@ -540,7 +597,8 @@ QList<Brauablauf::Schritt> Brauablauf::erzeugen(Brauhelfer *bh, int sudRow, cons
         s.phase = Phase::Laeutern;
         s.art = Art::Handlung;
         s.titel = tr("Vorderwürzehopfen");
-        s.anweisung = tr("In die Sudpfanne geben: %1.").arg(vwh.join(QStringLiteral(", ")));
+        s.anweisung = einTopf ? tr("In den ersten Zwischenbehälter geben: %1.").arg(vwh.join(QStringLiteral(", ")))
+                              : tr("In die Sudpfanne geben: %1.").arg(vwh.join(QStringLiteral(", ")));
         s.knopf = tr("Läutern starten");
         s.richtzeit = 2.0;
         liste.append(s);
@@ -557,7 +615,26 @@ QList<Brauablauf::Schritt> Brauablauf::erzeugen(Brauhelfer *bh, int sudRow, cons
             s.hinweis = tr("Ohne zweites Heizgefäß: warmes Trinkwasser aus der Warmwasserbereitung (Heizung/Boiler) direkt als Nachguss "
                            "verwenden. Es erreicht meist nur 55–65 °C statt %1; dann eher langsam läutern.").arg(grad(e.nachgussTemperatur));
         s.knopf = tr("Pfanne voll");
+        if (einTopf)
+        {
+            s.titel = tr("Läutern in die Behälter");
+            s.anweisung = tr("Trübwürze zurückgeben, bis die Würze klar läuft. Dann über den Hahn in %1 abläutern "
+                             "und Nachguss nachgießen, bevor der Treber trocken läuft.").arg(zwischenText);
+            s.knopf = tr("Läutern beendet");
+        }
+        else if (biab)
+        {
+            s.titel = tr("Nachguss über den Beutel");
+            s.anweisung = tr("Nachguss langsam über den hängenden Beutel gießen und abtropfen lassen.");
+        }
+        else if (allInOne)
+        {
+            s.titel = tr("Nachguss über das Malzrohr");
+            s.anweisung = tr("Nachguss langsam über das angehobene Malzrohr gießen, bevor der Treber trocken läuft.");
+        }
         s.richtzeit = e.richtzeitLaeutern;
+        if (einTopf && bedarfZw.relevant && !bedarfZw.text.isEmpty())
+            s.soll.append(Soll{tr("Behälter"), bedarfZw.text});
         s.soll.append(sollMenge(tr("Nachguss"), ng));
         s.soll.append(Soll{tr("Nachgusstemperatur"), grad(e.nachgussTemperatur)});
         s.trigger = Trigger::Nachguss;
@@ -570,6 +647,29 @@ QList<Brauablauf::Schritt> Brauablauf::erzeugen(Brauhelfer *bh, int sudRow, cons
         s.eingaben.append(eingabe(ModelMesswerte::SchrittNachguss, ModelMesswerte::GroesseVolumen, tr("Nachguss verwendet"), L, 1,
                                   sud(ModelSud::Colerg_WNachguss), HilfeVolumen));
         liste.append(s);
+    }
+    // Ein-Topf mit Laeutereinsatz: Umbau und Zurueckfuellen (ext-s18c)
+    if (einTopf)
+    {
+        Schritt s{};
+        s.id = QStringLiteral("l.umbau");
+        s.phase = Phase::Laeutern;
+        s.art = Art::Handlung;
+        s.titel = tr("Umbau");
+        s.anweisung = tr("Läutereinsatz mit dem Treber herausnehmen, Topf kurz ausspülen und wieder auf die Heizquelle stellen.");
+        s.hinweis = tr("Treber gleich in einen Eimer oder Sack geben; den Läutereinsatz während des Kochens reinigen.");
+        s.knopf = tr("Weiter");
+        s.richtzeit = 3.0 * e.richtzeitHandgriff;
+        liste.append(s);
+        Schritt z{};
+        z.id = QStringLiteral("l.zurueck");
+        z.phase = Phase::Laeutern;
+        z.art = Art::Handlung;
+        z.titel = tr("Würze zurückfüllen");
+        z.anweisung = tr("Würze aus %1 in den Topf füllen.").arg(zwischenText);
+        z.knopf = tr("Pfanne voll");
+        z.richtzeit = 2.0 * e.richtzeitHandgriff;
+        liste.append(z);
     }
 
     // 11..14 Kochen
@@ -598,19 +698,58 @@ QList<Brauablauf::Schritt> Brauablauf::erzeugen(Brauhelfer *bh, int sudRow, cons
         s.phase = Phase::Kochen;
         s.art = Art::Aufheizen;
         s.titel = tr("Aufheizen zum Kochen");
+        s.heizBit = ModelGeraete::EinsatzKochen;
         s.anweisung = tr("Würze zum sprudelnden Kochen bringen.");
         s.knopf = tr("Kocht!");
         s.zieltemperatur = 100.0;
         const QVariant tStart = gemessen(ModelMesswerte::SchrittKochbeginn, ModelMesswerte::GroesseTemperatur);
         const QVariant vIst = gemessen(ModelMesswerte::SchrittKochbeginn, ModelMesswerte::GroesseVolumen);
         s.starttemperatur = tStart.isValid() ? tStart.toDouble() : e.wuerzeStart;
+        double tLaeuterwuerze = -1.0;
+        if (!tStart.isValid() && einTopf && bedarfZw.benoetigt > 0)
+        {
+            // Laeuterwuerze kuehlt im Zwischenbehaelter (mit Deckel) bis zum Zurueckfuellen ab (Konzept 4.3)
+            for (const Brauvorbereitung::Zuordnung &g : geraete)
+            {
+                if (!(g.einsatz & ModelGeraete::EinsatzZwischenbehaelter) || g.anzahl <= 0 || !ModelGeraete::istBehaelter(g.art))
+                    continue;
+                const BierCalc::Gefaess gef = Brauvorbereitung::behaelter(g, bedarfZw.menge / bedarfZw.benoetigt, true);
+                const double warten = e.richtzeitLaeutern / 2.0 + 5.0 * e.richtzeitHandgriff;
+                tLaeuterwuerze = BierCalc::abkuehlen(e.nachgussTemperatur - 3.0, warten, gef, sud(ModelSud::ColAussentemperatur).toDouble());
+                s.starttemperatur = tLaeuterwuerze;
+                break;
+            }
+        }
         const double kW = anlage(ModelAusruestung::ColHeizleistung);
         const double v = vIst.isValid() ? vIst.toDouble() : vKochbeginn;
-        s.solldauer = kW > 0.0 ? qRound(BierCalc::aufheizdauerLeistung(v, 100.0 - s.starttemperatur, kW))
-                               : aufheizMinuten(s.starttemperatur, 100.0, e.aufheizrate);
+        s.heizVolumen = v;
+        // ext-s18c: ohne kalibrierte Heizleistung aus den eingeplanten Heizquellen mit Waermeverlusten (Konzept 4.1/4.2)
+        const double kWQuellen = kW > 0.0 ? 0.0 : Brauvorbereitung::leistungEffektiv(geraete, ModelGeraete::EinsatzKochen,
+                                                                                    Brauvorbereitung::faktorK(bh, anlageRow));
+        double dauerQuellen = -1.0;
+        if (kWQuellen > 0.0)
+            dauerQuellen = BierCalc::aufheizdauer(s.starttemperatur, 99.5, kWQuellen, Brauvorbereitung::topf(bh, anlageRow, v, false),
+                                                  sud(ModelSud::ColAussentemperatur).toDouble());
+        if (kW > 0.0)
+            s.solldauer = qRound(BierCalc::aufheizdauerLeistung(v, 100.0 - s.starttemperatur, kW));
+        else if (dauerQuellen > 0.0)
+            s.solldauer = qRound(dauerQuellen);
+        else
+            s.solldauer = aufheizMinuten(s.starttemperatur, 100.0, e.aufheizrate);
         s.soll.append(Soll{tr("Ziel"), tr("sprudelnd kochen")});
-        s.soll.append(Soll{tr("Aufheizzeit"), minuten(s.solldauer) + (kW > 0.0 ? tr(" (Heizleistung %1 kW)").arg(zahl(kW, 1))
-                                                                              : tr(" (Richtwert %1 K/min)").arg(zahl(e.aufheizrate, 1)))});
+        QString herkunft;
+        if (kW > 0.0)
+            herkunft = tr(" (Heizleistung %1 kW)").arg(zahl(kW, 1));
+        else if (dauerQuellen > 0.0)
+            herkunft = tr(" (Heizquellen %1 kW effektiv, mit Wärmeverlust)").arg(zahl(kWQuellen, 1));
+        else
+            herkunft = tr(" (Richtwert %1 K/min)").arg(zahl(e.aufheizrate, 1));
+        s.soll.append(Soll{tr("Aufheizzeit"), minuten(s.solldauer) + herkunft});
+        if (kWQuellen > 0.0 && dauerQuellen < 0.0)
+            s.hinweis = tr("Die eingeplanten Heizquellen (%1 kW effektiv) reichen rechnerisch nicht zum Kochen. Weitere Heizquelle einschalten "
+                           "oder Topf abdecken.").arg(zahl(kWQuellen, 1));
+        if (tLaeuterwuerze > 0.0)
+            s.soll.append(Soll{tr("Starttemperatur"), tr("≈ %1 (Läuterwürze im Behälter abgekühlt)").arg(grad(tLaeuterwuerze))});
         s.fenster = true;
         s.beginnSchritt = ModelMesswerte::SchrittKochen;
         s.beginnGroesse = ModelMesswerte::GroesseBeginnAufheizen;
@@ -646,10 +785,22 @@ QList<Brauablauf::Schritt> Brauablauf::erzeugen(Brauhelfer *bh, int sudRow, cons
         s.phase = Phase::Kochen;
         s.art = Art::Countdown;
         s.titel = tr("Kochen");
+        s.heizBit = ModelGeraete::EinsatzKochen;
         s.anweisung = zeilen.isEmpty() ? tr("Würze sprudelnd kochen.") : tr("Gaben: %1").arg(zeilen.join(QStringLiteral(" · ")));
         s.knopf = tr("Kochende");
         s.solldauer = kochdauer;
         s.soll.append(sollDauer(kochdauer));
+        // ext-s18c: DMS-Schaetzung (Konzept 8.2), nur wenn die Schuettung DMS-Potential hat
+        if (anlageRow >= 0 && Brauvorbereitung::dmsPotential(bh, sudRow) > 0.0)
+        {
+            int ampel = 0;
+            QStringList vorschlaege;
+            const QString dms = Brauvorbereitung::dmsText(geraete, bh, sudRow, anlageRow, &ampel, &vorschlaege);
+            const QString farbe = ampel == 0 ? tr("grün") : (ampel == 1 ? tr("gelb") : tr("rot"));
+            s.soll.append(Soll{tr("DMS (Schätzung)"), farbe + QStringLiteral(": ") + dms});
+            if (!vorschlaege.isEmpty())
+                s.hinweis = tr("DMS senken: %1.").arg(vorschlaege.join(QStringLiteral("; ")));
+        }
         s.fenster = true;
         s.beginnSchritt = ModelMesswerte::SchrittKochen;
         s.beginnGroesse = ModelMesswerte::GroesseBeginn;
@@ -720,7 +871,41 @@ QList<Brauablauf::Schritt> Brauablauf::erzeugen(Brauhelfer *bh, int sudRow, cons
         liste.append(s);
     }
 
-    // 16 Kuehlen
+    // 16 Kuehlen; ohne Kuehler: Ausschlagen heiss und im Behaelter abkuehlen lassen (ext-s18c)
+    const Brauvorbereitung::Bedarf bedarfG = Brauvorbereitung::bedarfGaerung(geraete, bh, sudRow, anlageRow);
+    QString gaerText = geraeteText(ModelGeraete::EinsatzGaerung, bedarfG.benoetigt);
+    if (gaerText.isEmpty())
+        gaerText = tr("die Gärbehälter");
+    double tAusschlag = 100.0;
+    if (ohneKuehler)
+    {
+        tAusschlag = nachiso > 0.0 && ms->istWhirlpool(sudRow) ? sud(ModelSud::ColWhirlpoolEndtemperatur).toDouble() : 98.0;
+        Schritt s{};
+        s.id = QStringLiteral("u.ausschlagen");
+        s.phase = Phase::Kuehlen;
+        s.art = Art::Handlung;
+        s.titel = tr("Ausschlagen (ohne Kühler)");
+        s.anweisung = tr("Heiß (über 80 °C) durch das Hopfensieb in %1 füllen, Luft herausdrücken und Deckel sofort schließen.").arg(gaerText);
+        s.knopf = tr("Abkühlen lassen");
+        s.richtzeit = 2.0 * e.richtzeitHandgriff;
+        s.soll.append(sollMenge(tr("Ausschlagwürze"), sud(ModelSud::ColMengeSollKochende).toDouble()));
+        if (!bedarfG.text.isEmpty())
+            s.soll.append(Soll{tr("Behälter"), bedarfG.text});
+        s.soll.append(Soll{tr("Würzetemperatur"), tr("≈ %1").arg(grad(tAusschlag))});
+        // Hitzefestigkeit der Gaerbehaelter (Konzept 4.4)
+        for (const Brauvorbereitung::Zuordnung &g : geraete)
+        {
+            if (!(g.einsatz & ModelGeraete::EinsatzGaerung) || g.anzahl <= 0 || g.maxTemperatur <= 0.0 || tAusschlag <= g.maxTemperatur)
+                continue;
+            const double extra = Brauvorbereitung::ruheBisHitzefest(bh, sudRow, anlageRow, g.maxTemperatur);
+            s.hinweis = extra > 0.0
+                    ? tr("Achtung: %1 ist nur bis %2 hitzefest. Würze noch ≈ %3 min offen im Topf stehen lassen.").arg(g.name, grad(g.maxTemperatur), zahl(std::ceil(extra), 0))
+                    : tr("Achtung: %1 ist nur bis %2 hitzefest.").arg(g.name, grad(g.maxTemperatur));
+        }
+        s.eingaben.append(eingabe(ModelMesswerte::SchrittKochende, ModelMesswerte::GroesseVolumen, tr("Ausschlagwürze (20 °C)"), L, 1,
+                                  sud(ModelSud::ColMengeSollKochende), HilfeVolumen));
+        liste.append(s);
+    }
     {
         Schritt s{};
         s.id = QStringLiteral("u.kuehlen");
@@ -731,8 +916,44 @@ QList<Brauablauf::Schritt> Brauablauf::erzeugen(Brauhelfer *bh, int sudRow, cons
         s.knopf = tr("Kühlen beendet");
         s.richtzeit = e.richtzeitKuehlen;
         s.zieltemperatur = e.anstellTemperatur;
-        s.soll.append(Soll{tr("Anstelltemperatur"), grad(e.anstellTemperatur)});
-        s.soll.append(sollMenge(tr("Ausschlagwürze"), sud(ModelSud::ColMengeSollKochende).toDouble()));
+        if (kuehlart == static_cast<int>(ModelAusruestung::Kuehlart::Durchlaufkuehler))
+            s.anweisung = tr("Würze durch das Hopfensieb und den Durchlaufkühler (Gegenstrom/Platte) in den Gärbehälter laufen lassen.");
+        else if (kuehlart == static_cast<int>(ModelAusruestung::Kuehlart::Wasserbad))
+            s.anweisung = tr("Würze im kalten Wasserbad auf Anstelltemperatur kühlen (Wasser mehrmals wechseln), dann durch das Hopfensieb in den Gärbehälter ablassen.");
+        if (ohneKuehler)
+        {
+            s.titel = tr("Abkühlen lassen");
+            s.anweisung = tr("Würze im geschlossenen Behälter auf Anstelltemperatur abkühlen lassen. Der Braumodus kann geschlossen werden "
+                             "und setzt hier wieder ein, z. B. am Folgetag.");
+            const double deckel = Brauvorbereitung::deckelAb(bh, sudId);
+            if (!std::isnan(deckel))
+                s.anweisung = tr("Behälter offen lassen (sauber abgedeckt mit Tuch), bis die Würze %1 hat, dann Deckel schließen. "
+                                 "Danach auf Anstelltemperatur abkühlen lassen; der Braumodus kann geschlossen werden.").arg(grad(deckel));
+            s.knopf = tr("Abgekühlt");
+            double dauer = -1.0;
+            const double tAussen = sud(ModelSud::ColAussentemperatur).toDouble();
+            // naeher als 2 K an die Umgebung kommt die Wuerze nur sehr langsam
+            const double tZiel = qMax(e.anstellTemperatur, tAussen + 2.0);
+            if (tZiel > e.anstellTemperatur + 0.05)
+                s.hinweis = tr("Bei %1 Außentemperatur kühlt die Würze nur langsam unter %2 ab; Behälter kühler stellen "
+                               "(Keller, Wasserbad).").arg(grad(tAussen), grad(tZiel));
+            for (const Brauvorbereitung::Zuordnung &g : geraete)
+            {
+                if (!(g.einsatz & ModelGeraete::EinsatzGaerung) || g.anzahl <= 0 || !ModelGeraete::istBehaelter(g.art))
+                    continue;
+                const BierCalc::Gefaess gef = Brauvorbereitung::behaelter(g, bedarfG.menge / qMax(1, bedarfG.benoetigt), true);
+                dauer = BierCalc::abkuehlDauer(tAusschlag - 3.0, tZiel, gef, tAussen);
+                break;
+            }
+            s.richtzeit = dauer > 0.0 ? std::round(dauer / 10.0) * 10.0 : 24.0 * 60.0;
+            s.soll.append(Soll{tr("Anstelltemperatur"), grad(e.anstellTemperatur)});
+            s.soll.append(Soll{tr("Dauer geschätzt"), dauer > 0.0 ? stunden(s.richtzeit) : tr("≈ 1 Tag")});
+        }
+        else
+        {
+            s.soll.append(Soll{tr("Anstelltemperatur"), grad(e.anstellTemperatur)});
+            s.soll.append(sollMenge(tr("Ausschlagwürze"), sud(ModelSud::ColMengeSollKochende).toDouble()));
+        }
         s.fenster = true;
         s.trigger = Trigger::Kuehlen;
         s.kontrollSchritt = ModelMesswerte::SchrittKuehlen;
@@ -741,8 +962,9 @@ QList<Brauablauf::Schritt> Brauablauf::erzeugen(Brauhelfer *bh, int sudRow, cons
         s.dauerSchritt = ModelMesswerte::SchrittKuehlen;
         s.dauerGroesse = ModelMesswerte::GroesseDauer;
         s.eingaben.append(eingabe(ModelMesswerte::SchrittKuehlen, ModelMesswerte::GroesseTemperatur, tr("Anstelltemperatur"), C, 1, e.anstellTemperatur));
-        s.eingaben.append(eingabe(ModelMesswerte::SchrittKochende, ModelMesswerte::GroesseVolumen, tr("Ausschlagwürze (20 °C)"), L, 1,
-                                  sud(ModelSud::ColMengeSollKochende), HilfeVolumen));
+        if (!ohneKuehler)
+            s.eingaben.append(eingabe(ModelMesswerte::SchrittKochende, ModelMesswerte::GroesseVolumen, tr("Ausschlagwürze (20 °C)"), L, 1,
+                                      sud(ModelSud::ColMengeSollKochende), HilfeVolumen));
         liste.append(s);
     }
 
@@ -931,6 +1153,27 @@ QList<Brauablauf::Nebenaufgabe> Brauablauf::nebenaufgaben(const QList<Schritt> &
         return -1;
     };
     auto aus = [&](int k) { return e.nebenaufgabenAus.contains(k); };
+    // Verfahren, Kuehlart und eingeplante Geraete (ext-s18c)
+    const int anlageRow = Brauvorbereitung::anlageZeile(bh, sudRow);
+    const int verfahren = anlageRow >= 0 ? bh->modelAusruestung()->data(anlageRow, ModelAusruestung::ColVerfahren).toInt() : 0;
+    const int kuehlart = anlageRow >= 0 ? bh->modelAusruestung()->data(anlageRow, ModelAusruestung::ColKuehlart).toInt() : 0;
+    const bool einTopf = verfahren == static_cast<int>(ModelAusruestung::Verfahren::EinTopfLaeutereinsatz);
+    const QList<Brauvorbereitung::Zuordnung> geraete = anlageRow >= 0 ? Brauvorbereitung::zuordnung(bh, sudRow, anlageRow)
+                                                                      : QList<Brauvorbereitung::Zuordnung>();
+    // Reinigungsaufgabe aus den Geraeten: Namen und Dauer (Reinigungszeit je Stueck, ohne Angabe 5 min)
+    auto reinigung = [&](auto filter, int maxAnzahl, double &dauer) {
+        QStringList namen;
+        dauer = 0.0;
+        for (const Brauvorbereitung::Zuordnung &g : geraete)
+        {
+            if (g.anzahl <= 0 || !filter(g))
+                continue;
+            const int n = maxAnzahl > 0 ? qMin(maxAnzahl, g.anzahl) : g.anzahl;
+            namen << (n > 1 ? QStringLiteral("%1 × %2").arg(n).arg(g.name) : g.name);
+            dauer += n * (g.reinigung > 0.0 ? g.reinigung : 5.0);
+        }
+        return namen.join(QStringLiteral(", "));
+    };
     QVector<double> kapazitaet(schritte.size(), 0.0);
     for (int i = 0; i < schritte.size(); ++i)
         if (schritte[i].fenster)
@@ -947,6 +1190,9 @@ QList<Brauablauf::Nebenaufgabe> Brauablauf::nebenaufgaben(const QList<Schritt> &
     const int iWhirlpool = index(QStringLiteral("w.whirlpool"));
     const int iKuehlen = index(QStringLiteral("u.kuehlen"));
     const int iHefe = index(QStringLiteral("a.hefe"));
+    const int iUmbau = index(QStringLiteral("l.umbau"));
+    const int iZurueck = index(QStringLiteral("l.zurueck"));
+    const int iEnde = index(QStringLiteral("ende"));
     const int iStart = iHgAuf >= 0 ? iHgAuf : 0;
     if (iErsteRast < 0)
         iErsteRast = iStart;
@@ -993,8 +1239,15 @@ QList<Brauablauf::Nebenaufgabe> Brauablauf::nebenaufgaben(const QList<Schritt> &
     frei(1, tr("Schüttung abwiegen (%1 kg)").arg(zahl(ms->data(sudRow, ModelSud::Colerg_S_Gesamt).toDouble(), 2)), 10.0,
          iStart, iEinmaischen >= 0 ? iEinmaischen : iStart + 1);
     frei(2, tr("Hopfen und Zutaten abwiegen und je Zeitpunkt beschriften"), 10.0, iStart, iVwh >= 0 ? iVwh : iKochen);
-    // 3 Laeuterbottich
-    frei(3, tr("Läuterbottich vorbereiten (Senkboden, Hahn, Schlauch)"), 10.0, iErsteRast, iAbmaischen);
+    // 3 Laeuterbottich bzw. Laeutergeraet des Verfahrens
+    QString laeuterText = tr("Läuterbottich vorbereiten (Senkboden, Hahn, Schlauch)");
+    if (einTopf)
+        laeuterText = tr("Hahn und Schlauch prüfen, Zwischenbehälter bereitstellen");
+    else if (verfahren == static_cast<int>(ModelAusruestung::Verfahren::BIAB))
+        laeuterText = tr("Aufhängung für den Maischebeutel vorbereiten");
+    else if (verfahren == static_cast<int>(ModelAusruestung::Verfahren::AllInOne))
+        laeuterText = tr("Hebevorrichtung des Malzrohrs und Ablaufsieb prüfen");
+    frei(3, laeuterText, 10.0, iErsteRast, iAbmaischen);
     // 4 Nachguss
     const double ng = ms->data(sudRow, ModelSud::Colerg_WNachguss).toDouble();
     if (e.nachgussSeparat)
@@ -1032,11 +1285,44 @@ QList<Brauablauf::Nebenaufgabe> Brauablauf::nebenaufgaben(const QList<Schritt> &
     }
     // 6 Messgeraete
     frei(6, tr("Messgeräte bereitlegen (Spindel/Refraktometer, Messzylinder)"), 5.0, iErsteRast, iLaeutern);
-    // 7, 8 Reinigen waehrend des Kochens
-    frei(7, tr("Treber entsorgen, Maisch- und Läutergeräte reinigen"), 15.0, iKochen, iKuehlen);
-    frei(8, tr("Gärbehälter reinigen und desinfizieren"), 15.0, iKochen, iKuehlen);
-    // 9 Kuehler (Kochende - 10 min)
-    if (iKochen >= 0 && iKochende >= 0)
+    // 7, 8 Reinigen waehrend des Kochens; mit erfassten Geraeten je Geraet (ext-s18c)
+    const int maischLaeutern = ModelGeraete::EinsatzHauptguss | ModelGeraete::EinsatzMaischen | ModelGeraete::EinsatzLaeutern |
+                               ModelGeraete::EinsatzNachguss;
+    double d7 = 0.0;
+    const QString g7 = reinigung([&](const Brauvorbereitung::Zuordnung &g) {
+        return (g.einsatz & maischLaeutern) && !(g.einsatz & (ModelGeraete::EinsatzKochen | ModelGeraete::EinsatzGaerung)) &&
+               !ModelGeraete::istHeizquelle(g.art) && g.art != static_cast<int>(ModelGeraete::Art::Messgeraet);
+    }, 0, d7);
+    if (g7.isEmpty())
+        frei(7, tr("Treber entsorgen, Maisch- und Läutergeräte reinigen"), 15.0, iKochen, iKuehlen);
+    else
+        frei(7, tr("Treber entsorgen, %1 reinigen").arg(g7), qMax(5.0, d7), iKochen, iKuehlen);
+    double d8 = 0.0;
+    const Brauvorbereitung::Bedarf bedarfG = Brauvorbereitung::bedarfGaerung(geraete, bh, sudRow, anlageRow);
+    const QString g8 = reinigung([](const Brauvorbereitung::Zuordnung &g) {
+        return (g.einsatz & ModelGeraete::EinsatzGaerung) && ModelGeraete::istBehaelter(g.art);
+    }, bedarfG.benoetigt, d8);
+    if (g8.isEmpty())
+        frei(8, tr("Gärbehälter reinigen und desinfizieren"), 15.0, iKochen, iKuehlen);
+    else if (einTopf && iZurueck >= 0)
+    {
+        // Die Behaelter dienen erst als Zwischenbehaelter (vor dem Laeutern sauber), dann zur Gaerung
+        frei(8, tr("%1 reinigen und desinfizieren (Läuterwürze, Gärung)").arg(g8), qMax(5.0, d8), iStart, iLaeutern);
+        frei(12, tr("%1 nach dem Zurückfüllen ausspülen und desinfizieren (für die Gärung)").arg(g8), qMax(5.0, d8 / 2.0), iZurueck, iKuehlen);
+    }
+    else
+        frei(8, tr("%1 reinigen und desinfizieren").arg(g8), qMax(5.0, d8), iKochen, iKuehlen);
+    // 11 Sudpfanne/Topf nach dem Ausschlagen
+    double d11 = 0.0;
+    const QString g11 = reinigung([](const Brauvorbereitung::Zuordnung &g) {
+        return (g.einsatz & ModelGeraete::EinsatzKochen) && g.reinigung > 0.0 &&
+               (g.art == static_cast<int>(ModelGeraete::Art::Topf) || g.art == static_cast<int>(ModelGeraete::Art::AllInOne));
+    }, 0, d11);
+    if (!g11.isEmpty() && iKuehlen >= 0 && iEnde >= 0)
+        frei(11, tr("%1 reinigen (nach dem Ausschlagen)").arg(g11), d11, iKuehlen, iEnde);
+    Q_UNUSED(iUmbau)
+    // 9 Kuehler (Kochende - 10 min); ohne Kuehler entfaellt die Aufgabe
+    if (iKochen >= 0 && iKochende >= 0 && kuehlart != static_cast<int>(ModelAusruestung::Kuehlart::OhneKuehler))
         zeitgebunden(9, tr("Kühler anschließen und Kühlspirale zum Desinfizieren einhängen"), 5.0, iKochen, iKochende,
                      plan[iKochende].addSecs(-600));
     // 10 Hefe
@@ -1082,6 +1368,8 @@ QString Brauablauf::nebenaufgabeText(int k)
     case 8: return tr("Gärbehälter reinigen/desinfizieren");
     case 9: return tr("Kühler vorbereiten");
     case 10: return tr("Hefe vorbereiten");
+    case 11: return tr("Sudpfanne reinigen");
+    case 12: return tr("Behälter für die Gärung ausspülen");
     default:
         if (k >= 50 && k < 100)
             return tr("Wasser für Maischschritt %1 aufheizen").arg(k - 50 + 1);

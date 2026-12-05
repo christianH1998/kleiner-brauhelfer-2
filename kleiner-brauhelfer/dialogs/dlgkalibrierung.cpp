@@ -49,6 +49,16 @@ void DlgKalibrierung::uebernehmen(int anlageRow, Kalibrierung::Parameter paramet
 {
     SqlTableModel* model = parameter == Kalibrierung::HefeVergaerungsgrad ? static_cast<SqlTableModel*>(bh->modelHefe())
                                                                           : static_cast<SqlTableModel*>(bh->modelAusruestung());
+    if (parameter == Kalibrierung::Heizfaktor)
+    {
+        // ext-s18c: keine Spalte der Anlage; der neueste Historien-Eintrag gilt
+        const QString anlage = model->data(anlageRow, ModelAusruestung::ColName).toString();
+        const double alt = Kalibrierung::heizfaktor(bh, anlage);
+        const double neu = std::round(wert * 100.0) / 100.0;
+        if (std::fabs(alt - neu) >= 0.005)
+            bh->modelAusruestungHistorie()->eintragen(anlage, parameter, alt, neu, anzahlSude, methode, bemerkung);
+        return;
+    }
     const int col = anlageSpalte(parameter);
     const QVariant alt = model->data(anlageRow, col);
     const double faktor = std::pow(10.0, Kalibrierung::dezimalstellen(parameter));
@@ -88,7 +98,8 @@ DlgKalibrierung::DlgKalibrierung(int anlageRow, Kalibrierung::Parameter paramete
     if (mHefe)
         cbParameter->addItem(Kalibrierung::name(parameter), static_cast<int>(parameter));
     else
-        for (Kalibrierung::Parameter p : {Kalibrierung::Ausbeute, Kalibrierung::Verdampfung, Kalibrierung::Treberaufnahme, Kalibrierung::Heizleistung})
+        for (Kalibrierung::Parameter p : {Kalibrierung::Ausbeute, Kalibrierung::Verdampfung, Kalibrierung::Treberaufnahme, Kalibrierung::Heizleistung,
+                                          Kalibrierung::Heizfaktor})
             cbParameter->addItem(Kalibrierung::name(p), static_cast<int>(p));
     cbParameter->setCurrentIndex(cbParameter->findData(static_cast<int>(parameter)));
     cbMethode = new QComboBox(this);
@@ -215,6 +226,8 @@ void DlgKalibrierung::aktualisieren()
             messwerte = e.gemessen ? (e.schuettungGemessen ? tr("gemessen") : tr("gemessen, Schüttung Soll")) : tr("fehlen");
         else if (p == Kalibrierung::Heizleistung)
             messwerte = e.gemessen ? tr("gemessen") : tr("fehlen");
+        else if (p == Kalibrierung::Heizfaktor)
+            messwerte = e.gemessen ? tr("Schalter protokolliert") : tr("Plan angenommen");
         else if (mHefe)
             messwerte = e.gemessen ? tr("ja") : tr("nein");
         else
@@ -236,7 +249,9 @@ void DlgKalibrierung::aktualisieren()
     table->resizeColumnToContents(2);
     table->resizeColumnToContents(3);
 
-    const QVariant aktuell = mHefe ? bh->modelHefe()->data(mAnlageRow, anlageSpalte(p)) : bh->modelAusruestung()->data(mAnlageRow, anlageSpalte(p));
+    const QVariant aktuell = p == Kalibrierung::Heizfaktor
+            ? QVariant(Kalibrierung::heizfaktor(bh, bh->modelAusruestung()->data(mAnlageRow, ModelAusruestung::ColName).toString()))
+            : (mHefe ? bh->modelHefe()->data(mAnlageRow, anlageSpalte(p)) : bh->modelAusruestung()->data(mAnlageRow, anlageSpalte(p)));
     const QString einheit = Kalibrierung::einheit(p);
     QString text;
     if (mErgebnis.anzahl == 0)

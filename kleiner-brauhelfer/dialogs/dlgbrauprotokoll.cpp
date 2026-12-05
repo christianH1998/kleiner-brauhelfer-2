@@ -413,6 +413,11 @@ QList<DlgBrauprotokoll::Eintrag> DlgBrauprotokoll::eintraege() const
     add(ModelMesswerte::SchrittKuehlen, ModelMesswerte::GroesseTemperatur, tr("Kühlen"),
         tr("Anstelltemperatur [%1]").arg(C), C, 1, HilfeKeine, QVariant(),
         tr("Temperatur der Würze beim Überführen in den Gärbehälter."), keinSoll);
+    // ext-s18c: ohne Kuehler (No-Chill) Behaelter offen bis °C (leer = sofort zu)
+    if (bh->modelSud()->dataAnlage(mSud->row(), ModelAusruestung::ColKuehlart).toInt() == static_cast<int>(ModelAusruestung::Kuehlart::OhneKuehler))
+        add(ModelMesswerte::SchrittKuehlen, ModelMesswerte::GroesseDeckelAb, tr("Kühlen"),
+            tr("Behälter offen bis [%1]").arg(C), C, 0, HilfeKeine, QVariant(),
+            tr("Ohne Kühler: Behälter nach dem Ausschlagen offen gelassen bis zu dieser Temperatur; leer = Deckel sofort zu."), keinSoll);
     add(ModelMesswerte::SchrittAnstellen, ModelMesswerte::GroesseVolumen, tr("Anstellwürze (im Gärbehälter)"),
         tr("Würzemenge ohne Speise [%1]").arg(L), L, 1, HilfeVolumen, soll(ModelMesswerte::SchrittAnstellen, ModelMesswerte::GroesseVolumen),
         tr("Würze im Gärbehälter beim Anstellen (ohne zurückgehaltene Speise)."),
@@ -493,13 +498,25 @@ QList<DlgBrauprotokoll::Eintrag> DlgBrauprotokoll::eintraege() const
                 text = liste[i].schrittText;
             }
         }
+        const bool heizquelle = schritt >= ModelMesswerte::SchrittHeizquelle;
         if (text.isEmpty())
-            text = tr("Schritt %1").arg(schritt);
+            text = heizquelle ? tr("Heizquelle") : tr("Schritt %1").arg(schritt);
         int einfuegen = pos >= 0 ? pos + 1 : liste.size();
         for (int r : mw->zwischenwerte(sudId, schritt))
         {
             const QDateTime z = mw->data(r, ModelMesswerte::ColZeitstempel).toDateTime();
             const QString bem = mw->data(r, ModelMesswerte::ColBemerkung).toString();
+            if (heizquelle)
+            {
+                // ext-s18c: Heizquellen-Schalter, Wert = Anzahl eingeschaltet
+                Eintrag e{schritt, ModelMesswerte::GroesseZwischenwert, tr("Heizquelle: %1").arg(bem),
+                          tr("eingeschaltet ab %1 [Anzahl]").arg(QLocale().toString(z.time(), QStringLiteral("HH:mm"))),
+                          QString(), 0, QVariant(), HilfeKeine,
+                          tr("Schaltvorgang aus dem Braumodus (0 = aus). Nur Anzeige; über ✕ löschen."), keinSoll};
+                e.zwischenZeit = z;
+                liste.insert(einfuegen++, e);
+                continue;
+            }
             Eintrag e{schritt, ModelMesswerte::GroesseZwischenwert, QStringLiteral("    ↳ ") + text,
                       tr("Zwischenwert %1%2 [%3]").arg(QLocale().toString(z.time(), QStringLiteral("HH:mm")),
                                                          bem.isEmpty() ? QString() : QStringLiteral(" (") + bem + QStringLiteral(")"), C),

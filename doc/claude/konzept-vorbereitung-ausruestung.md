@@ -81,7 +81,7 @@ Vor Schritt 1 gibt es eine Startseite mit drei Reitern. So bleibt sie auch im Vo
    - wird aus der Zuordnung erzeugt (Topf sauber, Läuterhexe eingesetzt, N Behälter gereinigt/desinfiziert, Heizquellen angeschlossen, Gas voll, Messgeräte …)
    - Abgehaktes entfällt als spätere Nebenaufgabe
 
-### 3.3 Heizquellen-Schalter (S18c)
+### 3.3 Heizquellen-Schalter (S18c) – umgesetzt 05.12.
 - Im Kopf der Hauptansicht eine Leiste mit einem Schalter je Heizquelle (Symbol Flamme/Blitz/Sieder, **an = farbig leuchtend, aus = grau**, darunter kW).
 - Beim Beginn eines Heizschritts werden die Schalter nach der Zuordnung vorgeschlagen und ein Hinweis eingeblendet („Brenner + 2 Sieder einschalten“).
 - **Umschalten jederzeit** möglich; wird protokolliert. Die Restzeit des laufenden Aufheizens wird sofort mit der neuen Leistung neu geschätzt.
@@ -112,7 +112,7 @@ Das Whirlpool-Modell wird verallgemeinert (Starttemperatur frei, Material ⇒ Em
 ### 4.4 Hitzefestigkeit
 Würzetemperatur beim Befüllen (Läuterwürze: Nachgusstemperatur − ≈ 3 K, Ausschlagen: Whirlpool-Endtemperatur) > `MaxTemperatur` ⇒ Warnung auf der Startseite und beim Schritt. Vorschlag: Ruhe verlängern oder anderen Behälter wählen. Materialgrenzen sind Richtwerte; maßgeblich ist die Herstellerangabe [U].
 
-## 5 Ablauf je Verfahren (S18c)
+## 5 Ablauf je Verfahren (S18c) – umgesetzt 05.12.
 
 Verfahren 1 (Ein-Topf mit Läutereinsatz, Anwender):
 - Hauptguss und Maischen im Topf mit Läutereinsatz
@@ -134,7 +134,7 @@ Reinigung: Eine Aufgabe je verwendetem Gerät, sobald es frei ist (Einstellung �
 ## 6 Stufen
 - **S18a** Datenmodell 2014, Dialog Ausrüstung, Import/Export, Export 2009, Template-DB, Tests (Migration, Rundlauf, Export 2009).
 - **S18b** Startseite(n) im Braumodus mit Anlagenauswahl, Übersicht, Geräte-Zuordnung (`SudGeraete`), Behälterzahl, Checkliste.
-- **S18c** Ablauf je Verfahren, Heizquellen-Schalter + Rechnung 4.1/4.2, Abkühlmodell 4.3, Hitzefestigkeit 4.4, Kalibrierung (9), DMS-Schätzung mit Ampel und Eingabe „Bottich offen bis °C“ (8). Spezifikation `braumeister-spezifikation.md` je Stufe fortschreiben.
+- **S18c** Ablauf je Verfahren, Heizquellen-Schalter + Rechnung 4.1/4.2, Abkühlmodell 4.3, Hitzefestigkeit 4.4, Kalibrierung (9), DMS-Schätzung mit Ampel und Eingabe „Bottich offen bis °C“ (8). Spezifikation `braumeister-spezifikation.md` je Stufe fortschreiben. – *umgesetzt 05.12.*; Abweichungen: Faktor K ist ein Kalibrier-Parameter der Anlage (nur im Verlauf `AusruestungHistorie`, Parameter 6, keine neue Spalte), nicht je einzelner Heizquelle; Wind/Außenbedingungen nicht berücksichtigt; „Bottich offen bis“ als Messwert Schritt Kühlen, Größe 11.
 
 ## 7 Erklärung: Was isomerisiert bei Whirlpool + Sieb noch? (nicht umsetzen)
 - Bitterwirkung entsteht, wenn Alphasäuren bei Hitze in Iso-Alphasäuren umgelagert werden. Unter ≈ 80 °C passiert praktisch nichts mehr (Annahme des Programms). Bei 90 °C liegt die Rate bei ≈ 75 % von 100 °C, bei 80 °C bei ≈ 55 %.

@@ -11,6 +11,7 @@ class QLabel;
 class QListWidget;
 class QListWidgetItem;
 class QPushButton;
+class QSpinBox;
 class QTableWidget;
 class QTabWidget;
 
@@ -36,6 +37,8 @@ private:
     void tabelleAufbauen();
     void checklisteAufbauen();
     void auswertungAktualisieren();
+    void dmsAktualisieren();
+    void deckelGeaendert();
     void anlageGewaehlt(int index);
     void punktGeaendert(QListWidgetItem *item);
     QWidget *seiteUebersicht();
@@ -65,6 +68,11 @@ private:
     QListWidget *mListe;
     QLabel *mLblWarnungen;
     QPushButton *mBtnStueckliste;
+    // ext-s18c: DMS-Schaetzung, Behaelter nach dem Ausschlagen zu/offen bis °C (nur ohne Kuehler)
+    QLabel *mLblDms;
+    QWidget *mDeckelZeile;
+    QComboBox *mCbDeckel;
+    QSpinBox *mSbDeckel;
 };
 
 #endif // DLGBRAUVORBEREITUNG_H

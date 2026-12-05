@@ -104,6 +104,8 @@ public:
     static int einsatzStandard(int art);
     static QVariant wirkungsgradStandard(int art);   // % oder ungueltig
     static QVariant maxTemperaturStandard(int material); // °C oder ungueltig (unkritisch)
+    // Emissionsgrad der Wand fuer das Abkuehlmodell (ext-s18c): Metall 0,3, sonst 0,9
+    static double emissionsgrad(int material);
     // Volumen eines Kegelstumpfs [L] aus Durchmessern [cm] und Hoehe [cm]; unten <= 0 = Zylinder
     static double volumenAusMassen(double dOben, double dUnten, double hoehe);
 

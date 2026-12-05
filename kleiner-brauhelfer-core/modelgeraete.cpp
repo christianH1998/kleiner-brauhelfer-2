@@ -229,6 +229,18 @@ QVariant ModelGeraete::maxTemperaturStandard(int material)
     }
 }
 
+double ModelGeraete::emissionsgrad(int material)
+{
+    switch (static_cast<Material>(material))
+    {
+    case Material::Edelstahl:
+    case Material::Aluminium:
+        return 0.3;
+    default:
+        return 0.9;
+    }
+}
+
 double ModelGeraete::volumenAusMassen(double dOben, double dUnten, double hoehe)
 {
     if (dOben <= 0.0 || hoehe <= 0.0)

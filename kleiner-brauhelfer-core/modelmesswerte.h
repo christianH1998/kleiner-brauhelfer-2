@@ -62,7 +62,8 @@ public:
         SchrittZutat = 300,         // + Index der weiteren Zutat
         SchrittNebenaufgabe = 400,  // + Nummer k der Nebenaufgabe
         SchrittVorbereitung = 500,  // ext-s18b: + n, abgehakter Punkt der Checkliste (Bemerkung = Text), Groesse Beginn
-        SchrittDekoktion = 1000     // + 10 * Maischschritt + Teilschritt (1..4)
+        SchrittDekoktion = 1000,    // + 10 * Maischschritt + Teilschritt (1..4)
+        SchrittHeizquelle = 10000   // ext-s18c: + GeraetID, GroesseZwischenwert = eingeschaltete Anzahl ab Zeitstempel
     };
     Q_ENUM(Schritt)
 
@@ -79,7 +80,8 @@ public:
         // Braumodus (ext-s16)
         GroesseBeginnAufheizen = 8, // Startzeit Aufheizen, Wert = Unix-Sekunden
         GroesseBeginn = 9,          // Startzeit Rast/Taetigkeit bzw. Quittung, Wert = Unix-Sekunden
-        GroesseZwischenwert = 10    // Zwischenmessung (meist °C), mehrere Zeilen je Sud/Schritt erlaubt
+        GroesseZwischenwert = 10,   // Zwischenmessung (meist °C), mehrere Zeilen je Sud/Schritt erlaubt
+        GroesseDeckelAb = 11        // ext-s18c (Schritt Kuehlen, ohne Kuehler): Behaelter offen bis °C, fehlt = sofort zu
     };
     Q_ENUM(Groesse)
 

@@ -25,7 +25,9 @@ public:
         Verdampfung = 2,    // Verdampfungsrate in L/h
         Treberaufnahme = 3, // L/kg Schuettung
         Heizleistung = 4,   // effektive Heizleistung beim Aufheizen zum Kochen in kW (ext-s14b)
-        HefeVergaerungsgrad = 5 // scheinbarer Vergaerungsgrad je Hefe in % (ext-s14b; "Anlage" = Hefename)
+        HefeVergaerungsgrad = 5, // scheinbarer Vergaerungsgrad je Hefe in % (ext-s14b; "Anlage" = Hefename)
+        Heizfaktor = 6          // Faktor K der Heizquellen (ext-s18c): gemessene / nominelle effektive Leistung;
+                                // keine Spalte der Anlage, der neueste Historien-Eintrag gilt
     };
 
     // Kodierung wie Spalte AusruestungHistorie.Methode
@@ -85,6 +87,8 @@ public:
     static QString einheit(Parameter parameter);
     static int dezimalstellen(Parameter parameter);
     static double median(QVector<double> werte);
+    // Gueltiger Faktor K der Heizquellen einer Anlage (neuester Historien-Eintrag, sonst 1)
+    static double heizfaktor(const Brauhelfer* bh, const QString &anlage);
     // Name der einzigen Hefe eines Suds (leer bei keiner oder mehreren verschiedenen Hefen)
     static QString einzigeHefe(const Brauhelfer* bh, const QVariant &sudId);
 };

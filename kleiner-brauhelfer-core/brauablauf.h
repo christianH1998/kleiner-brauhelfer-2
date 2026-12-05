@@ -96,6 +96,10 @@ public:
         int zugabeSchritt = -1;
         double zugabeNach = 0.0;
         QString zugabeText;
+        // ext-s18c: Brauschritt der Heizquellen (ModelGeraete::Einsatz*), 0 = keine Heizung;
+        // Gefaessvolumen fuer die Neuberechnung des Aufheizens mit anderer Leistung
+        int heizBit = 0;
+        double heizVolumen = 0.0;
         double planDauer() const { return solldauer > 0.0 ? solldauer : richtzeit; }
         bool hatTimer() const { return beginnSchritt >= 0; }
     };

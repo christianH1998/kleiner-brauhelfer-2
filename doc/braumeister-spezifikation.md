@@ -238,6 +238,44 @@ Zweck: realistische Nachisomerisierung und Soll-Endtemperatur vor dem Kühlen.
 - Beispiel [C]: 20 L, Ø 36 cm, 20 °C, offen: 92,2 °C nach 10 min, 80,9 °C nach 30 min (mit Deckel 94,3 °C).
 - Kalibrierung: Der Faktor wird per Bisektion so gesetzt, dass die gemessene Endtemperatur getroffen wird.
 
+### 4.8a Wärmemodelle für Aufheizen, Abkühlen und Kochen [C], Konstanten [U]
+Gemeinsamer Wärmeverlust eines Gefäßes (wie 4.8): Gefäß = (Volumen V, Durchmesser d, Deckel ja/nein, Emissionsgrad ε der Wand). Edelstahl/Aluminium ε = 0,3, Kunststoff/Glas/Holz ε = 0,9. Wand und Boden mit ε statt fest 0,3; Deckel ebenfalls mit ε.
+- **Durchmesser:** Topf aus der Anlage (Sudpfanne Ø); fehlt er, aus dem Volumen mit Höhe = Durchmesser bei 80 % Füllung: d = ∛(4 · 1,25 · V / π). Behälter aus dem Mittel von oben/unten; fehlt er, aus dem Nennvolumen mit H = D.
+- **Aufheizen mit Verlust:** Zeitschritt 6 s, T += (P − Verlust(T)) · Δt / C mit C = V · 4190 J/K (+ Zusatz, z. B. Malz 1,7 kJ/(kg·K) beim Maischen). Topf offen, Ziel 99,5 °C zum Kochen. Wird P ≤ Verlust oder sind 600 min erreicht: „nicht erreichbar“ ⇒ Hinweis „Heizquellen reichen nicht, weitere einschalten oder Topf abdecken“.
+- **Effektive Leistung:** P = K · Σ (eingeschaltete Anzahl · Nennleistung · Wirkungsgrad). Wirkungsgrad ohne Angabe: Gas 40 %, Elektro (Tauchsieder, Platte, Induktion) 90–100 % (Standard je Art). K = Kalibrierfaktor der Anlage (9.2, Standard 1). Mit einer kalibrierten **Gesamt-Heizleistung** der Anlage (9.1) gilt weiter die einfache Formel aus 8 ohne Verlustterm.
+- **Kochleistung:** P_Kochen = Verdampfung [L/h] · 2257 / 3600 + Verlust(100 °C, offen, ohne Verdunstungsterm) [kW]. Umkehrung: Verdampfung bei Leistung P = (P − Verlust) · 3600 / 2257.
+- **Abkühlen:** wie 4.8, Zeitschritt 6 s; Abkühldauer bis T_Ziel per Interpolation im Schritt, „nicht erreichbar“ bei T_Ziel ≤ T_außen oder nach 72 h. Ohne Kühler wird als Ziel max(Anstelltemperatur, T_außen + 2 K) verwendet und auf 10 min gerundet; liegt das Ziel über der Anstelltemperatur, Hinweis „an diesem Tag nicht ganz auf Anstelltemperatur, kühler stellen“.
+- **Läuterwürze im Zwischenbehälter (Ein-Topf):** Start = Nachgusstemperatur − 3 K, Behälter mit Deckel, Wartezeit = halbe Läuterdauer + 5 · Handgriff ⇒ Starttemperatur für das Aufheizen zum Kochen.
+- **Hitzefestigkeit:** liegt die Ausschlagtemperatur über „hitzefest bis“ des Behälters, Dauer bis dahin im offenen Topf (Whirlpool-Faktor) als Vorschlag „noch ≈ z min offen im Topf stehen lassen“.
+- Prüfwerte [C], T_außen 20 °C:
+  - Kunststoff-Eimer (ε 0,9) Ø 34 cm, 22,5 L ab 76 °C, 60 min: offen 58,9 °C, mit Deckel 66,0 °C.
+  - Derselbe Eimer mit Deckel ab 90 °C: 66,7 °C nach 2 h, 36,9 °C nach 8 h, 22,1 °C nach 24 h.
+  - Topf (ε 0,3) Ø 45 cm, 45 L ab 100 °C offen: 85,3 °C nach 30 min, 80,0 °C nach 45 min; mit Deckel 91,6 °C nach 60 min. Die Umkehrung (Abkühldauer bis 80,0 °C) ergibt 45 min.
+  - Hauptguss 32 L, 20 → 60 °C, 3 kW: ohne Verluste 29,9 min, mit Verlusten 31,9 min.
+  - Pfannevollwürze 51 L, Topf Ø 46 cm, 75 → 99 °C: 3 kW ⇒ 55,5 min, 5,65 kW ⇒ 20,2 min.
+  - Kochen halten bei 4 L/h Verdampfung: 3,09 kW.
+
+### 4.8b DMS-Schätzung [A], Konstanten [U]
+DMS (Dimethylsulfid) entsteht aus dem Vorläufer SMM des Malzes, wenn die Würze heiß ist, und wird beim offenen Kochen ausgetrieben. Die Schätzung gibt die **Größenordnung** an, nicht einen Messwert.
+- **SMM-Potential** [µg/L als DMS] = Σ Malz kg · SMM(Farbe) [mg/kg] · 1000 · 0,8 / Pfannevollwürze [L]. SMM(Farbe): ≤ 4 EBC ⇒ 4, 7 EBC ⇒ 1,5, ≥ 15 EBC ⇒ 0,5 mg/kg, linear dazwischen. 80 % Übergang in die Würze.
+- **Umsatz SMM → DMS:** Halbwertszeit 38 min bei 100 °C, Arrhenius mit E_a = 124 kJ/mol, unter 70 °C kein Umsatz.
+- **Austreiben** (Halbwertszeit des freien DMS): sprudelnd kochend 5 min, offen ohne Kochen 60 min, Deckel zu: keines. Zeitschritt 0,1 min.
+- **Ablauf:** Kochdauer bei 100 °C (sprudelnd) → Whirlpoolruhe im Topf (Abkühlmodell, offen bzw. mit Deckel) → mit Kühler: linear in der Kühlzeit (Standard 10 min) auf 60 °C, offen → ohne Kühler: 3 K Umfüllverlust, dann im Gärbehälter (größter eingeplanter, Füllung nach Aufteilung) bis 70 °C, **offen bis „Deckel ab“-Temperatur**, danach geschlossen.
+- **Bier:** 40–70 % des Würzewerts (die Gärung treibt 30–60 % aus). **Ampel** nach dem Mittel: < 25 µg/L grün, 25–45 gelb, > 45 rot (Wahrnehmung ab ≈ 30–60 µg/L).
+- **Vorschläge bei gelb/rot** mit neu gerechnetem Wert: länger kochen (90 min, bzw. Kochdauer + 15 min; Hopfengaben bleiben relativ zum Kochende); ohne Kühler „Behälter bis 80 °C offen lassen (Infektionsrisiko!)“; „sprudelnd kochen, Topf nicht abdecken“.
+- **Bottich offen bis °C** (nur ohne Kühler): Standard „sofort zu“; Eingabe auf der Startseite (60–99 °C), gespeichert im Protokoll (Schritt 14, Größe 11), im Schritt „Abkühlen lassen“ mit Anweisung „offen lassen (abgedeckt mit Tuch), bis die Würze x °C hat, dann Deckel schließen“.
+- Prüfwerte [C]: Potential 580 µg/L, Topf 48 L Ø 46 cm offen, Behälter 24 L Ø 34 cm Kunststoff mit Deckel, T_außen 20 °C (Würze in µg/L; in Klammern der Richtwert des Konzepts, Toleranz ±20 %):
+
+  | Kochen | Whirlpool | Kühlung | Würze | Bier |
+  |---|---|---|---|---|
+  | 60 min | – | ohne Kühler | 101,9 (96) | 40,8–71,3 |
+  | 60 min | – | Kühler | 32,9 (36) | 13,1–23,0 |
+  | 90 min | – | ohne Kühler | 59,0 (55) | 23,6–41,3 |
+  | 90 min | – | Kühler | 19,0 (21) | 7,6–13,3 |
+  | 90 min | 15 min | ohne Kühler | 47,7 (48) | 19,1–33,4 |
+  | 90 min | 30 min | ohne Kühler | 39,9 (41) | 15,9–27,9 |
+  | 75 min | 15 min | ohne Kühler | 62,7 (64) | 25,1–43,9 |
+
 ### 4.9 Verdünnen auf Ziel-Stammwürze [C]
 Wasser [L] = V_Ist · (SW_Ist − SW_Soll) / (SW_Soll − SW_Wasser), SW_Wasser = 0. Nur wenn SW_Ist > SW_Soll. Beispiel: 21 L mit 12,8 °P auf 12,0 °P ⇒ **1,4 L** Wasser.
 
@@ -361,6 +399,11 @@ Arbeiten, die nicht am Ablauf hängen, laufen **nicht als eigene Schritte**. Sie
 | 9 | Kühler anschließen; Kühlspirale zum Desinfizieren einhängen | 5 | Kochen | Kochende − 10 min | zeitgebunden (Kochende − 10 min) |
 | 10 | Hefe vorbereiten: Trockenhefe rehydrieren bzw. Flüssighefe/Starter temperieren | 30 | Whirlpool | Hefe zugeben | zeitgebunden: Anstellen − Rehydrierzeit |
 
+| 11 | Sudpfanne reinigen (nach dem Ausschlagen) | Reinigungsdauer des Topfs (Standard 15) | Kühlen | Ende | frei |
+| 12 | Behälter für die Gärung ausspülen und desinfizieren (nur Ein-Topf: sie enthielten die Läuterwürze) | 5 | Würze zurückfüllen | Ausschlagen | frei |
+
+Ab S18c richten sich die Aufgaben nach den eingesetzten Geräten (7.1): k = 7 nennt die Geräte für Maischen und Läutern (ohne Kochtopf, Gärbehälter, Heizquellen, Messgeräte) und summiert deren Reinigungsdauern; k = 8 nennt die Gärbehälter mit Anzahl und liegt beim Verfahren Ein-Topf **vor dem Läutern** (die Behälter nehmen dann die Läuterwürze auf, danach folgt k = 12); k = 3 lautet je Verfahren „Läuterbottich vorbereiten“ / „Läutereinsatz bzw. Senkboden einsetzen“ / „Beutel einhängen“ / „Malzrohr einsetzen“; k = 9 entfällt ohne Kühler.
+
 Alle Aufgaben lassen sich einzeln abschalten, die Dauer ist einstellbar. Eigene Aufgaben sind möglich (Ausblick).
 
 **Abwiegelisten:** Aufgaben mit Material haben einen Knopf „Liste…“, der zeigt, was genau abzuwiegen bzw. bereitzustellen ist, und dort abgehakt werden kann:
@@ -398,6 +441,25 @@ Erscheint vor Schritt 1, solange für den Sud noch kein Schritt protokolliert is
 **Checkliste** (Reihenfolge; in Klammern die Nebenaufgabe k, die damit erledigt ist):
 Schüttung abwiegen (1) · Hopfen und weitere Zutaten abwiegen (2) · Brauwasser Hauptguss/Nachguss bereitstellen · je eingesetztem Gerät: Topf „sauber bereitstellen“ bzw. „reinigen (≈ x min) und desinfizieren“, Läutereinsatz „einsetzen/vorbereiten“ (3), Behälter „n × … reinigen und desinfizieren (Läuterwürze, Gärung)“ (8, wenn Gärung), Gasbrenner „aufstellen, anschließen, Gasvorrat prüfen“, Tauchsieder/Platte „bereitlegen, Steckdosen/Absicherung prüfen (x kW gesamt)“, Kühler „Wasseranschluss prüfen“, Messgerät „bereitlegen, ggf. kalibrieren“ (6) · ohne erfasstes Messgerät: „Messgeräte bereitlegen“ (6).
 Ein Haken auf einem Punkt mit Nebenaufgabe quittiert diese (Code 400 + k); sie erscheint im Ablauf nicht mehr. Eigene Punkte: Code 500 + n mit dem Text als Bemerkung.
+
+### 5.8 Ablauf je Verfahren und Kühlart
+Verfahren der Anlage: 0 Maischbottich + getrennter Läuterbottich (bisheriger Ablauf), 1 Ein Topf mit Läutereinsatz (Läuterhexe/Senkboden), 2 Brau-im-Beutel (BIAB), 3 All-in-One (Malzrohr). Kühlart: 0 Tauchkühler, 1 Durchlaufkühler, 2 Wasserbad, 3 ohne Kühler (No-Chill).
+
+| Abschnitt | 0 Läuterbottich | 1 Ein-Topf | 2 BIAB | 3 All-in-One |
+|---|---|---|---|---|
+| Abmaischen | Maische umfüllen | „Läutern vorbereiten“ (Einsatz liegt schon) | „Beutel ziehen“ (abtropfen lassen) | „Malzrohr ziehen“ |
+| Vorderwürze | Bottich unter dem Hahn | in den ersten Zwischenbehälter | – | – |
+| Läutern | in die Sudpfanne | „Läutern in die Behälter“ (Knopf „Läutern beendet“, Soll: Behälter mit Anzahl) | „Nachguss über den Beutel“ | „Nachguss über das Malzrohr“ |
+| danach | – | „Umbau“ (Treber raus, Topf ausspülen, 3 · Handgriff) und „Würze zurückfüllen“ (Knopf „Pfanne voll“, 2 · Handgriff) | – | – |
+| Aufheizen zum Kochen | ab Läutertemperatur | Start = abgekühlte Läuterwürze (4.8a) | wie 0 | wie 0 |
+
+Kühlen:
+- **Tauchkühler** (bisher): „Ausschlagen und Kühlen“.
+- **Durchlaufkühler:** Würze über den Kühler in den Gärbehälter, Wasserdurchfluss einstellen.
+- **Wasserbad:** Topf ins kalte Wasser stellen, Wasser wechseln/nachfüllen.
+- **ohne Kühler:** Schritt „Ausschlagen (ohne Kühler)“ (heiß in den Gärbehälter, Würzetemperatur messen, Hinweis Hitzefestigkeit, Ausschlagmenge), danach „Abkühlen lassen“ (Richtzeit aus 4.8a, Knopf „Abgekühlt“, Braumodus darf geschlossen werden; Anweisung zum offenen Behälter bei „Bottich offen bis“ aus 4.8b).
+
+Kochen: Soll „DMS (Schätzung)“ mit Ampelfarbe und Wertebereich (4.8b), bei gelb/rot der Hinweis „DMS senken: …“ mit den Vorschlägen.
 
 ## 6 Ablaufmodell
 
@@ -511,6 +573,7 @@ Ein Messwert ist eine Zeile:
 | 400 + k | Nebenaufgabe k (Zubrühwasser je Maischzeile n: k = 50 + n) |
 | 500 + n | abgehakter Punkt der Checkliste auf der Startseite (Bemerkung = Text des Punkts, n = erster freier Code) |
 | 1000 + 10·n + t | Dekoktion in Maischzeile n, Teilschritt t (1 Zwischenrast aufheizen, 2 Zwischenrast, 3 Teilmaische aufheizen, 4 Teilmaische kochen) |
+| 10000 + Gerät-ID | Heizquellen-Schalter (Größe 10 Zwischenwert; Wert = Anzahl eingeschaltet, 0 = aus; Zeitstempel = Schaltzeit; Bemerkung = Gerätename) |
 
 **Größen-Codes:**
 | Code | Größe | Einheit |
@@ -525,6 +588,7 @@ Ein Messwert ist eine Zeile:
 | 8 | Beginn Aufheizen | Unix-s |
 | 9 | Beginn (Rast/Tätigkeit/Quittung) | Unix-s |
 | 10 | Zwischenwert | Einheit des Kontexts, meist °C |
+| 11 | Deckel ab (nur Schritt 14 Kühlen, ohne Kühler) | °C; fehlt = Behälter sofort zu |
 
 Gaben und Nebenaufgaben werden mit Größe 9 quittiert, der Wert ist dann die Uhrzeit der Erledigung.
 
@@ -567,6 +631,13 @@ Mehrere auffällige Werte eines Schritts werden in einer Rückfrage gesammelt; �
 - **Aufheizzeit nach Heizleistung:** t [min] = V · 4,2 · ΔT / (P · 60), V in L ≈ kg, P effektive Leistung in kW mit Verlusten [A]. Beispiel: 23,5 L von 75 auf 100 °C bei 3 kW = 13,7 min.
 - **Uhrzeiten:** Jeder kommende Schritt bekommt Beginn = Ende des vorigen (Zeitstrahl 5.6). Brauende = Ende des letzten Schritts. Wichtige Zwischenpunkte (Einmaischen, Läuterbeginn, Kochbeginn, Kochende, Anstellen) stehen im Kopf bzw. im Menü.
 - **Whirlpool-Endtemperatur:** Abkühlmodell 4.8 mit Ist-Volumen am Kochende.
+- **Aufheizzeit nach Heizquellen** (ohne kalibrierte Gesamt-Heizleistung): Modell 4.8a mit den im Schritt eingeplanten Heizquellen.
+
+### 8.1 Heizquellen-Schalter
+- In der Kopfzeile des Braumodus steht je **Stück** einer Heizquelle der Anlage ein Knopf (Name, Nennleistung; an = orange, aus = grau) und daneben die effektive Leistung „x kW effektiv“. Beim Kochen zusätzlich „Verdampfung ≈ y L/h (Rezept x)“ bzw. eine Warnung, wenn die Leistung nicht zum Kochen reicht.
+- Jeder Schaltvorgang wird protokolliert (Code 10000 + Gerät-ID, Wert = Anzahl eingeschaltet). Der Stand zu einem Zeitpunkt ergibt sich aus dem letzten Eintrag davor, ohne Eintrag gilt der Vorschlag.
+- **Vorschlag:** Beim Start eines Aufheizschritts (Hauptguss, Maische, Nachguss, Kochen) werden die für diesen Brauschritt eingeplanten Quellen eingeschaltet; in Whirlpool und Kühlen alle aus. Beim Kochen erscheint die Empfehlung „Zum Halten des Kochens (x L/h Verdampfung) reichen ≈ y kW, z. B. Gasbrenner (2,8 kW)“ (kleinste Kombination der eingeplanten Quellen, die die Kochleistung 4.8a erreicht).
+- Nach jedem Schalten wird die Restzeit des laufenden Aufheizens mit 4.8a neu geschätzt (beim Maischen mit Wärmekapazität des Malzes).
 
 ## 9 Auswertung und Kalibrierung
 ### 9.1 Kennzahlen eines Suds [C]
@@ -584,6 +655,7 @@ Mehrere auffällige Werte eines Schritts werden in einer Rückfrage gesammelt; �
 - Ausreißer: |x − Median| > 3 · 1,4826 · MAD (ab 3 Werten), sie zählen nicht mit. Ergebnis ist der Median der übrigen (wahlweise der Mittelwert).
 - Übernahme in die Anlage nur auf Bestätigung, mit Verlauf (alter Wert, neuer Wert, Anzahl Sude, Datum).
 - Auch Richtzeiten (Läutern, Kühlen) und die Aufheizrate der Maische lassen sich so aus Protokollen ableiten [A].
+- **Faktor K der Heizquellen** (Plausibilität 0,3–2,0): je Sud aus den Aufheizabschnitten „Hauptguss“ (Wasser der Einmaischzeile auf deren Wassertemperatur) und „Kochen“ (Pfannevollwürze auf 99,5 °C) mit gemessener Starttemperatur und Aufheizdauer. Je Abschnitt wird per Bisektion die effektive Leistung P_mess gesucht, mit der das Modell 4.8a (Topf offen) genau die gemessene Dauer liefert; K = P_mess / P_nominell der zu Beginn eingeschalteten Quellen (Schalterprotokoll, sonst Plan). Ergebnis je Sud = Median der Abschnitte. Über die Sude wie oben (Median, Ausreißer). K ist kein Feld der Anlage: Es gilt der neueste übernommene Wert aus dem Verlauf, ohne Verlauf 1. Beispiel [C]: 50 L von 60 auf 99,5 °C in 41,4 min bei nominell 5,65 kW ⇒ K = 0,80.
 
 ## 10 Bedienkonzept (mobil)
 ### 10.1 Grundsätze
@@ -727,6 +799,8 @@ Ungeprüfte Annahmen, vor einer Veröffentlichung mit Fachliteratur abzugleichen
 - Richtzeiten Handgriff/Läutern/Kühlen und Standarddauern der Nebenaufgaben (eigene Festlegung)
 - Nachgusstemperatur 78 °C als Standard (üblicher Hobbybrauer-Richtwert [S])
 - Rehydrierzeit Trockenhefe 30 min (Herstellerangaben variieren 15–30 min [S])
+- Wärmemodelle 4.8a: Emissionsgrade, Wirkungsgrade je Heizart, Umfüllverlust 3 K, Durchmesserschätzung (P28)
+- DMS 4.8b: SMM je Malzfarbe, 80 % Übergang, Halbwertszeiten (38 min Umsatz, 5/60 min Austreiben), E_a, Anteil im Bier 40–70 %, Ampelgrenzen (P29); Faktor K (P30)
 
 ## 13 Änderungsverlauf
 | Datum | Version | Änderung |
@@ -736,6 +810,7 @@ Ungeprüfte Annahmen, vor einer Veröffentlichung mit Fachliteratur abzugleichen
 | 2026-11-29 | 0.3 | Erinnerungen, Verlängerung, Jodprobe, Vollbild/Standby aus S16b (siehe 13.2) |
 | 2026-12-04 | 0.5 | Abschließender Anwendertest: erste Rastkontrolle nach eingestelltem Abstand, Werte nach „Zurück“ (auch übernommene Sollwerte) wieder im Feld, lauter Weckton bis zur Quittung, Countdown-Schritte enden nur per bewusstem Tippen, Liste der eingetragenen Werte, eigener Messton |
 | 2026-12-05 | 0.6 | Startseite „Brautag vorbereiten“ (5.7), eingesetzte Geräte je Sud (7.1), Plausibilitätsprüfung aller Eingaben (7.2), Code 500 + n |
+| 2026-12-05 | 0.7 | Wärmemodelle (4.8a), DMS-Schätzung (4.8b), Ablauf je Verfahren und Kühlart (5.8), Nebenaufgaben 11/12 und gerätebezogene Reinigung, Heizquellen-Schalter (8.1, Code 10000 + Gerät-ID), Größe 11 „Deckel ab“, Faktor K (9.2) |
 | 2026-11-29 | 0.4 | Anwendertest: Läuterruhe 30 min, Farbmalz in der Läuterruhe, Nachguss-Warmwasser erst in der Läuterruhe, Abwiegelisten und Hopfen-Stückelung (4.10), Messknopf und Anzeige der nächsten Kontrolle, frühes Kochende (siehe 13.3) |
 
 ### 13.1 Erkenntnisse aus der Referenzumsetzung (S16a)

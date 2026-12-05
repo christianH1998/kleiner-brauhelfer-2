@@ -385,18 +385,13 @@ double BierCalc::whirlpoolMinuten(double volumen, double durchmesser, double tAu
     }
     if (faktor <= 0.0)
         faktor = 1.0;
-    const double sigma = 5.670e-8;
-    const double d = durchmesser / 100.0;                          // m
-    const double aOben = 3.14159265358979 * d * d / 4.0;                      // m²
-    const double hoehe = volumen / 1000.0 / aOben;                 // m Fuellhoehe
-    const double aWand = 3.14159265358979 * d * hoehe + aOben;                 // benetzte Wand + Boden
+    Gefaess g;
+    g.volumen = volumen;
+    g.durchmesser = durchmesser;
+    g.deckel = deckel;
+    g.emissionsgrad = 0.3;                                         // Topf/Deckel Metall
     const double waermekap = volumen * 4190.0;                     // J/K
     const double Ta = tAussen;
-    const double TaK = Ta + 273.15;
-    auto dampfdruck = [](double t) {                               // kPa, Antoine (1-100 °C)
-        return 0.133322 * pow(10.0, 8.07131 - 1730.63 / (233.426 + t));
-    };
-    const double pLuft = 0.5 * dampfdruck(Ta);                     // 50 % relative Feuchte
     const double dt = 6.0;                                         // s
     const double ende = tBis * 60.0;
     const double von = std::max(0.0, tVon) * 60.0;
@@ -410,23 +405,209 @@ double BierCalc::whirlpoolMinuten(double volumen, double durchmesser, double tAu
             const double anteil = (t >= von) ? schritt : (t + schritt - von);
             summe += isomerisierungsrate(T) * anteil / 60.0;
         }
-        const double dT = std::max(0.0, T - Ta);
-        const double TK = T + 273.15;
-        const double hKonv = 1.31 * cbrt(dT);
-        const double strahlung = dT > 0.0 ? sigma * (TK*TK*TK*TK - TaK*TaK*TaK*TaK) / dT : 0.0;
-        double qOben;
-        if (deckel)
-            qOben = (hKonv + 0.3 * strahlung) * dT * aOben;
-        else
-            qOben = ((hKonv + 0.95 * strahlung) * dT + 89.0 * std::max(0.0, dampfdruck(T) - pLuft)) * aOben;
-        const double qWand = (hKonv + 0.3 * strahlung) * dT * aWand;
-        T -= faktor * (qOben + qWand) * schritt / waermekap;
+        T -= faktor * waermeverlust(T, g, Ta) * schritt / waermekap;
         if (T < Ta)
             T = Ta;
     }
     if (temperaturEnde)
         *temperaturEnde = T;
     return summe;
+}
+
+double BierCalc::waermeverlust(double T, const Gefaess &g, double tAussen, bool verdunstung)
+{
+    if (g.volumen <= 0.0 || g.durchmesser <= 0.0)
+        return 0.0;
+    const double sigma = 5.670e-8;
+    const double d = g.durchmesser / 100.0;                        // m
+    const double aOben = 3.14159265358979 * d * d / 4.0;           // m²
+    const double hoehe = g.volumen / 1000.0 / aOben;               // m Fuellhoehe
+    const double aWand = 3.14159265358979 * d * hoehe + aOben;     // benetzte Wand + Boden
+    const double Ta = tAussen;
+    const double TaK = Ta + 273.15;
+    auto dampfdruck = [](double t) {                               // kPa, Antoine (1-100 °C)
+        return 0.133322 * pow(10.0, 8.07131 - 1730.63 / (233.426 + t));
+    };
+    const double dT = std::max(0.0, T - Ta);
+    const double TK = T + 273.15;
+    const double hKonv = 1.31 * cbrt(dT);
+    const double strahlung = dT > 0.0 ? sigma * (TK*TK*TK*TK - TaK*TaK*TaK*TaK) / dT : 0.0;
+    double qOben;
+    if (g.deckel)
+        qOben = (hKonv + g.emissionsgrad * strahlung) * dT * aOben;
+    else if (verdunstung)
+    {
+        const double pLuft = 0.5 * dampfdruck(Ta);                 // 50 % relative Feuchte
+        qOben = ((hKonv + 0.95 * strahlung) * dT + 89.0 * std::max(0.0, dampfdruck(T) - pLuft)) * aOben;
+    }
+    else
+        qOben = (hKonv + 0.95 * strahlung) * dT * aOben;
+    const double qWand = (hKonv + g.emissionsgrad * strahlung) * dT * aWand;
+    return qOben + qWand;
+}
+
+double BierCalc::abkuehlen(double T0, double minuten, const Gefaess &g, double tAussen, double faktor)
+{
+    if (g.volumen <= 0.0 || g.durchmesser <= 0.0 || minuten <= 0.0)
+        return T0;
+    if (faktor <= 0.0)
+        faktor = 1.0;
+    const double waermekap = g.volumen * 4190.0;
+    const double dt = 6.0;
+    const double ende = minuten * 60.0;
+    double T = T0;
+    for (double t = 0.0; t < ende - 1e-9; t += dt)
+    {
+        const double schritt = std::min(dt, ende - t);
+        T -= faktor * waermeverlust(T, g, tAussen) * schritt / waermekap;
+        if (T <= tAussen)
+            return tAussen;
+    }
+    return T;
+}
+
+double BierCalc::abkuehlDauer(double T0, double tZiel, const Gefaess &g, double tAussen, double faktor, double maxMinuten)
+{
+    if (T0 <= tZiel)
+        return 0.0;
+    if (g.volumen <= 0.0 || g.durchmesser <= 0.0 || tZiel <= tAussen)
+        return -1.0;
+    if (faktor <= 0.0)
+        faktor = 1.0;
+    const double waermekap = g.volumen * 4190.0;
+    const double dt = 6.0;
+    double T = T0;
+    for (double t = 0.0; t < maxMinuten * 60.0; t += dt)
+    {
+        const double Tneu = T - faktor * waermeverlust(T, g, tAussen) * dt / waermekap;
+        if (Tneu <= tZiel)
+            return (t + dt * (T - tZiel) / (T - Tneu)) / 60.0;
+        T = Tneu;
+    }
+    return -1.0;
+}
+
+double BierCalc::aufheizdauer(double T0, double tZiel, double kW, const Gefaess &g, double tAussen, double cZusatz, double faktor)
+{
+    if (T0 >= tZiel)
+        return 0.0;
+    if (kW <= 0.0 || g.volumen <= 0.0)
+        return -1.0;
+    if (faktor <= 0.0)
+        faktor = 1.0;
+    const double waermekap = g.volumen * 4190.0 + std::max(0.0, cZusatz) * 1000.0;
+    const double P = kW * 1000.0;
+    const double dt = 6.0;
+    double T = T0;
+    for (double t = 0.0; t < 600.0 * 60.0; t += dt)
+    {
+        const double netto = P - faktor * waermeverlust(T, g, tAussen);
+        if (netto <= 0.0)
+            return -1.0;
+        const double Tneu = T + netto * dt / waermekap;
+        if (Tneu >= tZiel)
+            return (t + dt * (tZiel - T) / (Tneu - T)) / 60.0;
+        T = Tneu;
+    }
+    return -1.0;
+}
+
+double BierCalc::leistungKochen(double verdampfung, const Gefaess &g, double tAussen, double faktor)
+{
+    if (faktor <= 0.0)
+        faktor = 1.0;
+    return std::max(0.0, verdampfung) * 2257.0 / 3600.0 + faktor * waermeverlust(100.0, g, tAussen, false) / 1000.0;
+}
+
+double BierCalc::verdampfungBeiLeistung(double kW, const Gefaess &g, double tAussen, double faktor)
+{
+    if (faktor <= 0.0)
+        faktor = 1.0;
+    const double ueberschuss = kW - faktor * waermeverlust(100.0, g, tAussen, false) / 1000.0;
+    return std::max(0.0, ueberschuss * 3600.0 / 2257.0);
+}
+
+double BierCalc::smmMalz(double ebc)
+{
+    if (ebc <= 4.0)
+        return 4.0;
+    if (ebc <= 7.0)
+        return 4.0 + (1.5 - 4.0) * (ebc - 4.0) / 3.0;
+    if (ebc <= 15.0)
+        return 1.5 + (0.5 - 1.5) * (ebc - 7.0) / 8.0;
+    return 0.5;
+}
+
+double BierCalc::smmRate(double T)
+{
+    if (T < 70.0)
+        return 0.0;
+    const double k100 = std::log(2.0) / 38.0;
+    const double Ea = 124000.0, R = 8.314;
+    return k100 * std::exp(-Ea / R * (1.0 / (T + 273.15) - 1.0 / 373.15));
+}
+
+BierCalc::DmsErgebnis BierCalc::dms(const DmsEingabe &e)
+{
+    DmsErgebnis r;
+    double S = std::max(0.0, e.potential);  // SMM (DMS-Aequivalent)
+    double D = 0.0;                         // freies DMS
+    const double dtMin = 0.1;
+    const double ln2 = std::log(2.0);
+    const double austreibenKochen = ln2 / 5.0 * std::clamp(e.sprudelnd, 0.0, 1.0) + ln2 / 60.0 * (1.0 - std::clamp(e.sprudelnd, 0.0, 1.0));
+    const double austreibenOffen = ln2 / 60.0;
+    auto schritt = [&](double T, double austreiben, double minuten) {
+        const double k = smmRate(T);
+        const double umgesetzt = S * (1.0 - std::exp(-k * minuten));
+        S -= umgesetzt;
+        D = (D + umgesetzt) * std::exp(-austreiben * minuten);
+    };
+    // Kochen
+    for (double t = 0.0; t < e.kochdauer - 1e-9; t += dtMin)
+        schritt(100.0, austreibenKochen, std::min(dtMin, e.kochdauer - t));
+    // Whirlpoolruhe im Topf
+    double T = 100.0;
+    for (double t = 0.0; t < e.whirlpool - 1e-9; t += dtMin)
+    {
+        const double m = std::min(dtMin, e.whirlpool - t);
+        schritt(T, e.topf.deckel ? 0.0 : austreibenOffen, m);
+        T = abkuehlen(T, m, e.topf, e.tAussen, e.faktor);
+    }
+    r.ausschlagTemperatur = T;
+    if (e.kuehler)
+    {
+        // linear auf 60 °C, Topf offen
+        const double minuten = std::max(0.1, e.kuehlMinuten);
+        const double T0 = T;
+        for (double t = 0.0; t < minuten - 1e-9; t += dtMin)
+        {
+            const double m = std::min(dtMin, minuten - t);
+            schritt(T0 + (60.0 - T0) * (t + m / 2.0) / minuten, austreibenOffen, m);
+        }
+    }
+    else
+    {
+        // Abkuehlen im Behaelter: offen bis deckelAb, dann zu; bis 70 °C (darunter kein Umsatz)
+        Gefaess b = e.behaelter;
+        T -= e.umfuellVerlust;  // Ausschlagen in den kalten Behaelter
+        bool offen = !std::isnan(e.deckelAb) && T > e.deckelAb;
+        b.deckel = !offen;
+        const double dt = 1.0;
+        for (double t = 0.0; t < 4320.0 && T > 70.0; t += dt)
+        {
+            schritt(T, offen ? austreibenOffen : 0.0, dt);
+            T = abkuehlen(T, dt, b, e.tAussen, e.faktor);
+            if (offen && T <= e.deckelAb)
+            {
+                offen = false;
+                b.deckel = true;
+            }
+        }
+    }
+    r.wuerze = D;
+    r.bierMin = r.wuerze * 0.4;
+    r.bierMax = r.wuerze * 0.7;
+    return r;
 }
 
 double BierCalc::farbausbeute(double t, double tau)
