@@ -4,7 +4,8 @@ Stand: 2026-12-05 (nach S20). Zweck: Welches Wissen aus kleiner-brauhelfer-2 ist
 
 ## 1 Kurzfazit
 - **Brautag (Rezept → angestellte Würze):** `doc/braumeister-spezifikation.md` (v0.8) ist eigenständig und weitgehend vollständig: Datenmodell Rezept/Anlage, Kern der Rezeptberechnung, Brauplan, Ablaufmodell, Protokoll-Codes, Schätzungen, Kalibrierung, mobiles Bedienkonzept, Prüfwerte und Beispiel-Brautag.
-- **Alles außerhalb des Brautags** (Gärung, Abfüllen/Karbonisierung, Wasser, Rohstofflager, Etiketten, Bewertung, Statistik, Import/Export) steht nur verstreut in `doc/claude/*` und im Änderungsprotokoll. Diese Texte beziehen sich auf die Qt-Struktur, manches steht nur im Quellcode. Die Spezifikation nennt diese Bereiche ausdrücklich als „nicht im Umfang“.
+- **Gärung und Abfüllen/Karbonisierung** stehen seit v0.9 als Teil B (Abschnitte 14, 15) ebenfalls eigenständig in der Spezifikation.
+- **Alles andere außerhalb des Brautags** (Wasser, Rohstofflager, Etiketten, Bewertung, Statistik, Import/Export) steht nur verstreut in `doc/claude/*` und im Änderungsprotokoll. Diese Texte beziehen sich auf die Qt-Struktur, manches steht nur im Quellcode. Die Spezifikation nennt diese Bereiche ausdrücklich als „nicht im Umfang“.
 - **Empfehlung:** Vor dem Start der Android-App die Spezifikation um die Kapitel aus Abschnitt 4 ergänzen. Die Rundlauftests aus `tools/regression/main.cpp` dienen als Vorlage für Unit-Tests.
 
 ## 2 Bestandsaufnahme je Funktion
@@ -23,10 +24,10 @@ Stand: ● vollständig und eigenständig · ◐ vorhanden, aber projektbezogen 
 | Plausibilitätsprüfung | Wertebereiche | Spez. 7.2 | ● | – |
 | Kalibrierung | Ausbeute, Verdampfung, Treber, Heizleistung, Faktor K, Vergärungsgrad je Hefe | Spez. 9 | ● | – |
 | Hopfen-Stückelung | Chargen, Dreisatz Alpha/Öl | Spez. 4.10 | ● | – |
-| Gärung | Schnellgärprobe, Haupt-/Nachgärverlauf, scheinbarer/tatsächlicher Vergärungsgrad, Alkohol | `fachmodelle.md` 6, `berechnungen.md` (BierCalc-Index) | ◐ | Gärverlauf (Messreihen, Diagramme, CO₂-Druck Nachgärung) nur im Code |
-| Messung Restextrakt | Refraktometer (Formeln Terrill/Novotny/Standard/Linear, Korrekturfaktor 1,03), Spindel mit Temperaturkorrektur | nur `berechnungen.md` (Namen) | ○ | Formeln und Bedienung fehlen |
-| Abfüllen, Karbonisierung | Abfüllarten 1–6, Zucker/Speise, Spundungsdruck, Grünschlauchzeitpunkt, Zwangskarbonisierung, Alkohol mit Zucker, CO₂-Richtwerte | `fachmodelle.md` 6, Änderungsprotokoll S13 | ◐ | keine eigenständige Beschreibung des Rechners und seiner Fälle |
-| Flaschen je Sud | Größe/Anzahl, Vorschlag, Rest, Zucker/Speise je Flasche | Änderungsprotokoll S20, `datenmodell.md` | ◐ | kurz, aber vollständig |
+| Gärung | Schnellgärprobe, Haupt-/Nachgärverlauf, scheinbarer/tatsächlicher Vergärungsgrad, Alkohol | Spez. 14 (ab v0.9) | ● | – |
+| Messung Restextrakt | Refraktometer (Formeln Terrill/Novotny/Standard/Linear, Korrekturfaktor 1,03), Spindel mit Temperaturkorrektur | Spez. 14.3 (ab v0.9) | ● | Herkunft Formel „Standard“ [U] |
+| Abfüllen, Karbonisierung | Abfüllarten 1–6, Zucker/Speise, Spundungsdruck, Grünschlauchzeitpunkt, Zwangskarbonisierung, Alkohol mit Zucker, CO₂-Richtwerte | Spez. 15 (ab v0.9) | ● | Konstanten 0,468/0,488 und Süßkraft [U] (15.8) |
+| Flaschen je Sud | Größe/Anzahl, Vorschlag, Rest, Zucker/Speise je Flasche | Spez. 15.5 (ab v0.9) | ● | – |
 | Wasser | Restalkalität, Wasserprofile, Wasseraufbereitung | nur Code | ○ | Formeln, Profile, Zusätze |
 | Maische-pH | `phMalz/phMalzCarafa/phMalzRoest` | nur Code | ○ | Formeln und Herkunft [U] |
 | Rohstofflager | Malz/Hopfen/Hefe/Zutaten, Bestand, Abziehen beim Brauen, Haltbarkeit, Preise, Hefe-Vorlage | `datenmodell.md` (Tabellen) | ○ | Regeln zu Abziehen, Einheiten und Zuordnung per Name |
@@ -100,6 +101,8 @@ Die Qt-Modellklassen (`SqlTableModel`, Signale, Undo) **nicht** übernehmen, nur
 
 ## 4 Empfohlene Ergänzungen der Spezifikation
 In dieser Reihenfolge. Jedes Kapitel braucht Formeln mit Einheiten, Quellen-Kennzeichnung, Standardwerte und Prüfwerte, ohne Verweise auf Projektdateien.
+
+Umgesetzt in v0.9 der Spezifikation: Punkte 1 und 2 (Teil B, Abschnitte 14 und 15).
 
 1. **Gärung und Messung:** Refraktometer (vier Formeln, Korrekturfaktor), Spindel mit Temperaturkorrektur, Schnellgärprobe, scheinbarer und tatsächlicher Vergärungsgrad, Alkohol, Gärverlauf (Messreihen, CO₂ im Nachgärverlauf).
 2. **Abfüllen und Karbonisierung:** Abfüllarten 1–6 mit Entscheidungslogik, Zucker/Speise, Spundungsdruck, Grünschlauchzeitpunkt, Zwangskarbonisierung, Alkohol mit Zucker, CO₂-Richtwerte, Flaschen je Größe (Vorschlag, Rest, je Flasche); Prüfwerte aus `fachmodelle.md` 6.

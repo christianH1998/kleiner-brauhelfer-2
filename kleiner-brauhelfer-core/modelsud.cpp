@@ -649,7 +649,9 @@ QVariant ModelSud::dataExt(const QModelIndex &idx) const
             return zucker;
         if (speiseNoetig <= speiseVerfuegbar)
             return 0;
-        double potSpeise = BierCalc::co2Vergaerung(sw, sreSchnellgaerprobe);
+        // ext-s20: CO2-Potenzial der Speise mit dem tatsaechlichen Restextrakt (wie BierCalc::speise);
+        // vorher mit dem scheinbaren, dadurch wurde die vorhandene Speise ueberschaetzt
+        double potSpeise = BierCalc::co2Vergaerung(sw, BierCalc::toTRE(sw, sreSchnellgaerprobe));
         double potZucker = BierCalc::co2Zucker();
         return zucker - speiseVerfuegbar * potSpeise / potZucker;
     }

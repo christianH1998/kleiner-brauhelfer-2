@@ -2,7 +2,7 @@
 
 Fachliche und funktionale Spezifikation für einen **eigenständigen Brautag-Begleiter** (Zielplattform: Android-App „Braumeister“). Die Datei ist in sich abgeschlossen. Sie beschreibt Wissen, Formeln, Datenmodell, Ablauflogik und Bedienkonzept, aber keine Programmstruktur.
 
-- Stand: 2026-12-05, Version 0.8 (nach der Referenzumsetzung des Braumodus, der Startseite mit Geräten und Wärmemodellen sowie dem Schritt „Brauanlage und Einstellungen“). Wird nach jeder Umsetzungsstufe ergänzt (Abschnitt 13).
+- Stand: 2026-12-05, Version 0.9 (nach der Referenzumsetzung des Braumodus, der Startseite mit Geräten und Wärmemodellen sowie dem Schritt „Brauanlage und Einstellungen“; ab 0.9 Teil B mit Gärung und Abfüllen). Wird nach jeder Umsetzungsstufe ergänzt (Abschnitt 13).
 - Referenz: Die Inhalte stammen aus dem Desktop-Programm *kleiner-brauhelfer-2* (Fork) und werden dort als „Braumodus“ umgesetzt. Die App soll **ganz eigenständig** arbeiten, also mit eigener Rezepteingabe und eigener Rechnung, ohne Datenaustausch mit dem Desktop.
 - Kennzeichnung der Herkunft: **[C]** entspricht dem Referenzprogramm · **[Q]** in Quelle geprüft · **[S]** nur Sekundärquelle · **[A]** eigene Ableitung · **[U]** ungeklärte Annahme/Richtwert.
 - Einheiten: Volumen in L (bei 20 °C, wenn nicht anders gesagt), Masse in kg (Malz) bzw. g (Hopfen), Temperatur in °C, Extrakt in °P (Masseprozent), Zeit in min, Leistung in kW.
@@ -23,6 +23,11 @@ Fachliche und funktionale Spezifikation für einen **eigenständigen Brautag-Beg
 11. Prüfszenarien und Beispiel-Brautag
 12. Offene fachliche Punkte
 13. Änderungsverlauf
+
+Teil B – Nach dem Brautag
+
+14. Gärung und Messung
+15. Abfüllen und Karbonisierung
 
 ---
 
@@ -45,7 +50,9 @@ Ziele:
 - Alle Zeiten und Messwerte werden ohne Zusatzaufwand protokolliert und verbessern die nächsten Planungen (Kalibrierung).
 - Ein Absturz, Neustart oder gesperrtes Gerät verliert nichts. Laufende Timer laufen nach Uhrzeit weiter.
 
-Nicht im Umfang (nur Ausblick): Gärführung, Abfüllen/Karbonisierung, Wasseraufbereitung/pH, Rohstofflager, Gerätesteuerung.
+Teil B (Abschnitte 14, 15) ergänzt die Zeit nach dem Brautag: Gärung mit Messung des Restextrakts und Abfüllen mit Karbonisierung.
+
+Nicht im Umfang (nur Ausblick): Wasseraufbereitung/pH, Rohstofflager, Gerätesteuerung.
 
 ## 2 Begriffe
 | Begriff | Bedeutung |
@@ -814,6 +821,7 @@ Ungeprüfte Annahmen, vor einer Veröffentlichung mit Fachliteratur abzugleichen
 | 2026-12-04 | 0.5 | Abschließender Anwendertest: erste Rastkontrolle nach eingestelltem Abstand, Werte nach „Zurück“ (auch übernommene Sollwerte) wieder im Feld, lauter Weckton bis zur Quittung, Countdown-Schritte enden nur per bewusstem Tippen, Liste der eingetragenen Werte, eigener Messton |
 | 2026-12-05 | 0.6 | Startseite „Brautag vorbereiten“ (5.7), eingesetzte Geräte je Sud (7.1), Plausibilitätsprüfung aller Eingaben (7.2), Code 500 + n |
 | 2026-12-05 | 0.7 | Wärmemodelle (4.8a), DMS-Schätzung (4.8b), Ablauf je Verfahren und Kühlart (5.8), Nebenaufgaben 11/12 und gerätebezogene Reinigung, Heizquellen-Schalter (8.1, Code 10000 + Gerät-ID), Größe 11 „Deckel ab“, Faktor K (9.2) |
+| 2026-12-05 | 0.9 | Teil B: Gärung und Messung (14: Restextrakt per Spindel/Refraktometer, Schnellgärprobe, Endvergärung, Gärverlauf), Abfüllen und Karbonisierung (15: CO₂-Grundlagen, Abfüllarten 1–6, Alkohol fertig, Flaschen, Richtwerte), Prüfwerte G1–G6 und A1–A8 |
 | 2026-12-05 | 0.8 | Schritt 0 „Brauanlage und Einstellungen“ (5.2, Code 16), Startseite 5.7 einmalig danach, Anlage nur noch in Schritt 0 wählbar |
 | 2026-11-29 | 0.4 | Anwendertest: Läuterruhe 30 min, Farbmalz in der Läuterruhe, Nachguss-Warmwasser erst in der Läuterruhe, Abwiegelisten und Hopfen-Stückelung (4.10), Messknopf und Anzeige der nächsten Kontrolle, frühes Kochende (siehe 13.3) |
 
@@ -856,3 +864,196 @@ Ungeprüfte Annahmen, vor einer Veröffentlichung mit Fachliteratur abzugleichen
 - **Einstellungen während des Brautags** müssen sofort auf den laufenden Schritt wirken (Kontrollabstand).
 - **mm:ss-Angaben nur für Timer.** Bei Erinnerungen wurde „fällig seit 10:02“ als Uhrzeit gelesen. Deshalb dort Minuten anzeigen.
 - **Frühes Kochende:** Kochgaben, deren berechnete Zeit nach dem tatsächlichen Kochende läge, sind mit dem Kochende fällig.
+
+---
+
+# Teil B – Nach dem Brautag
+
+## 14 Gärung und Messung
+Begleitet den Sud vom Anstellen bis zum Abfüllen: Restextrakt messen, Gärverlauf führen, Endvergärung bestimmen, Alkohol berechnen.
+
+### 14.1 Begriffe und Größen
+| Größe | Zeichen | Einheit | Bedeutung |
+|---|---|---|---|
+| Stammwürze (Ist) | SW | °P | gemessene Anstellwürze. Grundlage aller Rechnungen in 14 und 15 |
+| scheinbarer Restextrakt | SRE | °P | Anzeige von Spindel/Refraktometer im gärenden Bier (Alkohol verfälscht die Messung) |
+| tatsächlicher Restextrakt | TRE | °P | wirklich gelöster Extrakt |
+| scheinbarer Vergärungsgrad | sEVG | % | (1 − SRE/SW) · 100 |
+| tatsächlicher Vergärungsgrad | tEVG | % | (1 − TRE/SW) · 100 |
+| Endvergärung | SRE_Ende | °P | Restextrakt, bei dem die Gärung endet: aus der Schnellgärprobe, sonst geschätzt (14.4) |
+| Jungbier | – | – | Bier am Ende der Hauptgärung, vor dem Abfüllen |
+
+### 14.2 Formeln [C]
+- **TRE aus SRE (Balling):** TRE = 0,1808 · SW + 0,8192 · SRE; Umkehrung SRE = (TRE − 0,1808 · SW) / 0,8192.
+- **Vergärungsgrad:** V = (1 − R / SW) · 100 mit R = SRE (scheinbar) bzw. TRE (tatsächlich); SW = 0 ⇒ 0.
+- **SRE aus Vergärungsgrad:** SRE = SW · (100 − V) / 100.
+- **Alkohol:**
+  - Gewichtsprozent A_w = (SW − TRE) / (2,0665 − 0,010665 · SW) (Balling: 2,0665 g Extrakt ⇒ 1 g Alkohol + 0,9565 g CO₂ + 0,11 g Hefe).
+  - Volumenprozent A_v = (A_w + A_Zusatz) · ρ(TRE) / 0,794; negativ ⇒ 0. ρ nach 4.1, A_Zusatz aus Zucker (15.4).
+- **Alkohol des Jungbiers:** A_v(SW, SRE_Jungbier) ohne Zusatz. Der Alkohol des fertigen Biers folgt aus 15.4.
+
+### 14.3 Restextrakt messen
+- **Spindel (Aräometer):** Anzeige in °P (bzw. SG ⇒ °P nach 4.1) bei der Probentemperatur T. Ist die Spindel auf T_kal (Standard 20 °C) geeicht und T ≠ T_kal, wird über die Dichtetabelle von Saccharoselösungen korrigiert [C, Quelle: Zuckertechniker-Taschenbuch, Bartens, 7. Aufl. 1966]:
+  1. Dichte ρ_kal der Anzeige bei T_kal aus der Tabelle (Lagrange-Interpolation 3. Grades über je 4 Stützstellen, erst in der Temperatur, dann im Extrakt).
+  2. Extrakt, der bei T die Dichte ρ_kal hat (gleiche Interpolation, umgekehrt) = korrigierter Wert.
+
+  Dichte [g/cm³] von Saccharoselösungen (Zeilen T in °C, Spalten g/100 g):
+
+  | T | 0 | 5 | 10 | 15 | 20 | 25 | 30 | 35 | 40 |
+  |---|---|---|---|---|---|---|---|---|---|
+  | 0 | 1,0002 | 1,0204 | 1,0418 | 1,0632 | 1,0851 | 1,1088 | 1,1323 | 1,1574 | 1,1840 |
+  | 10 | 0,9997 | 1,0196 | 1,0402 | 1,0614 | 1,0835 | 1,1064 | 1,1301 | 1,1547 | 1,1802 |
+  | 20 | 0,9982 | 1,0178 | 1,0381 | 1,0591 | 1,0810 | 1,1035 | 1,1270 | 1,1513 | 1,1764 |
+  | 30 | 0,9957 | 1,0151 | 1,0353 | 1,0561 | 1,0777 | 1,1000 | 1,1232 | 1,1473 | 1,1723 |
+  | 40 | 0,9922 | 1,0116 | 1,0316 | 1,0522 | 1,0737 | 1,0958 | 1,1189 | 1,1428 | 1,1676 |
+  | 50 | 0,9881 | 1,0072 | 1,0271 | 1,0477 | 1,0690 | 1,0910 | 1,1140 | 1,1377 | 1,1624 |
+  | 60 | 0,9832 | 1,0023 | 1,0221 | 1,0424 | 1,0636 | 1,0856 | 1,1085 | 1,1321 | 1,1568 |
+  | 70 | 0,9778 | 0,9968 | 1,0165 | 1,0368 | 1,0579 | 1,0798 | 1,1026 | 1,1262 | 1,1507 |
+  | 80 | 0,9718 | 0,9908 | 1,0104 | 1,0306 | 1,0517 | 1,0735 | 1,0963 | 1,1198 | 1,1443 |
+  | 90 | 0,9653 | 0,9842 | 1,0038 | 1,0240 | 1,0450 | 1,0669 | 1,0896 | 1,1130 | 1,1375 |
+  | 100 | 0,9584 | 0,9773 | 0,9968 | 1,0169 | 1,0379 | 1,0599 | 1,0825 | 1,1058 | 1,1301 |
+
+  Stützstellen: vier aufeinanderfolgende Zeilen ab ⌊T/10⌋ − 1 (begrenzt auf 0 … 7), vier Spalten ab ⌊P/5⌋ − 1 (begrenzt auf 0 … 5). Empfehlung an den Anwender: Probe auf 20 °C bringen, dann entfällt die Korrektur.
+- **Refraktometer, unvergorene Würze:** P = Brix / f, f = Würzekorrekturfaktor (Standard 1,03, einstellbar 1,02–1,06 [S]). Wahlweise zeigt das Gerät direkt °P (dann f nicht anwenden).
+- **Refraktometer im gärenden Bier:** Der Alkohol verfälscht die Anzeige. Aus SW (°P, gemessen vor der Gärung) und der aktuellen Anzeige B (°Brix) wird die Dichte geschätzt, daraus SRE = P(SG) nach 4.1. Mit b = B / f [C]:
+
+  | Formel | SG | Quelle |
+  |---|---|---|
+  | Terrill (kubisch, Standard) | 1 − 0,0044993·SW + 0,0117741·b + 0,000275806·SW² − 0,00127169·b² − 0,00000727999·SW³ + 0,0000632929·b³ | S. Terrill 2011 [S] |
+  | Terrill linear | 1 − 0,00085683·SW + 0,0034941·b | S. Terrill 2011 [S] |
+  | Standard | 1,001843 − 0,002318474·SW − 0,000007775·SW² − 0,000000034·SW³ + 0,00574·B + 0,00003344·B² + 0,000000086·B³ (mit B, nicht b) | [U] |
+  | Novotny (linear) | 1 − 0,002349·SW + 0,006276·b | Novotny 2017 [S] |
+
+  Zeigt das Gerät °P statt °Brix, wird B = P · f eingesetzt. Formel, Einheit und Faktor sind globale Einstellungen.
+- Alle Eingabedialoge für Extrakt bieten drei Wege an: direkt (°P), Spindel (mit Temperatur und Eichtemperatur), Refraktometer (mit Formel). Ergebnis ist immer °P.
+
+### 14.4 Schnellgärprobe und Endvergärung
+- **Schnellgärprobe:** Beim Anstellen eine kleine Probe abfüllen und warm (ca. 25 °C) mit viel Hefe durchgären lassen. Ihr Endwert ist die Endvergärung des Suds.
+- Mit aktiver Schnellgärprobe gilt SRE_Ende = letzter Wert der Schnellgärprobe. Ohne sie wird geschätzt [C]:
+  SRE_Ende ≈ SRE aus Vergärungsgrad (14.2) mit SW' = SW − SW_unvergärbar und V = Vergärungsgrad der Hefe; danach + SW_unvergärbar. SW_unvergärbar ist der Extraktanteil unvergärbarer Zutaten (z. B. Laktose).
+- **Vergärungsgrad der Hefe:** Herstellerangabe; nach jedem Sud mit Schnellgärprobe und nur einer Hefe wird der gemessene sEVG als Kalibrierwert der Hefe gesammelt (Median, Ausreißer nach 9.2, Plausibilität 40–100 %). Ohne Schnellgärprobe zählt der Sud nicht („Endvergärung unsicher“).
+- **Ist-Restextrakt des Suds** (für Vergärungsgrad und Alkohol): SRE_Ist = Schnellgärprobe, wenn aktiv, sonst Restextrakt des Jungbiers.
+
+### 14.5 Gärverlauf (Messreihen)
+Drei Messreihen je Sud. Jede Zeile: Zeitstempel, Werte, Bemerkung. „Tage“ = ganze Tage seit der ersten Zeile der Reihe.
+
+| Reihe | Eingaben | berechnet | Wirkung auf den Sud |
+|---|---|---|---|
+| Schnellgärprobe | Restextrakt (°P), Temperatur | Alkohol A_v(SW, SRE), sEVG, tEVG | letzte Zeile ⇒ SRE der Schnellgärprobe |
+| Hauptgärung | Restextrakt (°P), Temperatur | Alkohol, sEVG, tEVG | letzte Zeile ⇒ Restextrakt und Temperatur Jungbier; höchste Temperatur aller Zeilen ⇒ Temperatur Karbonisierung (15.2) |
+| Nachgärung/Reifung | Druck (bar Überdruck), Temperatur | CO₂ = c(p, T) nach 15.2 | letzte Zeile ⇒ CO₂-Ist des fertigen Biers |
+
+- Diagramme: Restextrakt und Temperatur über der Zeit (Haupt-/Schnellgärung), erwartete Endvergärung (14.4) als Grenzlinie; CO₂ und Druck über der Zeit (Nachgärung).
+- **Kennzahlen der Hauptgärung** [C]: Dauer = Tage vom Braudatum bis zum Abfülldatum; Temperatur = Mittelwert aller Temperaturen der Reihe.
+- **Gärzutaten:** Hefegaben und Zutaten mit Zeitpunkt „Gärung“ (z. B. Stopfhopfen) werden mit Datum zugegeben bzw. entnommen. Sind nicht alle zugegeben/entnommen, fragt die App beim Abfüllen nach.
+- Plausibilität (7.2) [C]: Restextrakt −2 … 25 °P (Refraktometerwerte können leicht negativ sein), Temperatur −5 … 40 °C, Druck 0 … 6 bar.
+
+### 14.6 Prüfwerte
+| Nr | Eingabe | Erwartung |
+|---|---|---|
+| G1 | Alkohol SW 12 °P, SRE 2,5 °P | 5,14 %vol |
+| G2 | dasselbe: TRE / sEVG / tEVG | 4,218 °P / 79,2 % / 64,9 % |
+| G3 | SRE aus Vergärungsgrad 78 %, SW 12 | 2,64 °P |
+| G4 | Refraktometer SW 12 °P, 6,5 °Brix, f 1,03: Terrill / linear / Standard / Novotny | SG 1,01271 / 1,01177 / 1,01159 / 1,01142 ⇒ 3,25 / 3,01 / 2,96 / 2,92 °P |
+| G5 | Rest-CO₂ ohne Überdruck bei 20 / 12 / 8 °C | 1,66 / 2,13 / 2,43 g/L |
+| G6 | CO₂ bei 1,5 bar und 8 °C (Nachgärung) | 6,02 g/L |
+
+## 15 Abfüllen und Karbonisierung
+Ziel: das Jungbier mit dem gewünschten CO₂-Gehalt abfüllen und die Mengen dafür (Zucker, Speise, Druck, Schlauchzeitpunkt) angeben.
+
+### 15.1 Eingaben
+| Feld | Einheit | Standard | Bemerkung |
+|---|---|---|---|
+| Ziel-CO₂ | g/L | 5,0 [C] | im fertigen Bier; Richtwerte 15.6 |
+| Jungbiermenge | L | Anstellmenge | gemessen beim Abfüllen |
+| Restextrakt Jungbier | °P | letzte Messung der Hauptgärung | 14.5 |
+| Temperatur Jungbier | °C | letzte Messung, sonst 12 [C] | für Spunden/Grünschlauchen |
+| Temperatur Karbonisierung | °C | höchste Gärtemperatur, sonst 12 [C] | bestimmt das schon gelöste CO₂ (15.2) |
+| Abfüllart | – | 1 | 15.3 |
+| Speisemenge | L | 0 | zurückbehaltene Würze (beim Anstellen abgezogen) |
+| Wasser der Zuckerlösung | L | 0 | verdünnt das Bier (Art 1, 3) |
+| Zucker je Liter (fest) | g/L | leer = Rechner | nur Art 2 |
+| Süßkraft des Zuckers | – | 1,0 | Haushaltszucker 1,0; Traubenzucker 0,69; Fruchtzucker 1,14 [U] |
+| Standard-Flaschengröße | L | 0,5 | Vorschlag der Flaschenliste |
+| Flaschen | Liste (Größe, Anzahl) | leer | 15.5 |
+| Abfülldatum, Beginn der Reifung | Datum | jetzt | Status „abgefüllt“ |
+
+### 15.2 CO₂-Grundlagen [C]
+- **Löslichkeit (Henry):** c(p, T) [g/L] = (1,013 + p) · e^(−10,73797 + 2617,25 / (T + 273,15)) · 10, p = Überdruck in bar. Umkehrung p(c, T) = c / (e^(…) · 10) − 1,013.
+- **Rest-CO₂ nach der Gärung:** c(0, T_Karbonisierung). Maßgeblich ist die *höchste* Temperatur seit Gärende, weil das Bier bei Wärme CO₂ abgibt [Q6 S].
+- **CO₂ aus Extrakt:** 0,468 g CO₂ je g vergorenem Extrakt [U]: CO₂_Vergärung(SW, TRE) = 0,468 · 10 · (SW − TRE) in g/L.
+- **Noch nötiges CO₂:** N = c_Ziel − c(0, T_Karb) − CO₂_Vergärung(TRE(SW, SRE_Jungbier), TRE(SW, SRE_Ende)). Der letzte Term ist das CO₂, das der Restextrakt des Jungbiers bis zur Endvergärung noch liefert.
+- **Zucker** [g/L Jungbier] = max(N / 0,468, 0).
+- **Speise** [L je L Jungbier] = max(N / CO₂_Vergärung(SW, TRE(SW, SRE_Ende)), 0). Ist das Potenzial ≤ 0, gibt es keine Lösung (unendlich).
+- **Spundungsdruck** [bar] = max(p(c_Ziel, T_Jungbier), 0).
+- **Grünschlauchzeitpunkt** (Restextrakt, bei dem geschlaucht/verschlossen werden muss) = SRE aus TRE: TRE_Ende + max((c_Ziel − c(0, T_Jungbier)) / (0,468 · 10), 0), mit TRE_Ende = max(TRE(SW, SRE_Ende), 0).
+
+### 15.3 Abfüllarten [C]
+| Art | Name | Zucker/Speise | Alkohol fertig (15.4) | Verdünnung | Anzeige |
+|---|---|---|---|---|---|
+| 1 | Zucker in den ganzen Sud | Zucker = Zucker[g/L] · Jungbiermenge, als Lösung | A_v(SW, SRE_Ist, Zucker) | ja | Zucker gesamt, je Flasche, Konzentration der Lösung |
+| 2 | Zucker je Flasche | g/L = fester Wert, sonst Rechner; Zucker = g/L · Jungbiermenge | wie 1 | nein | g je Flasche je Größe, Richtwert 0,5/0,33 L |
+| 3 | Speise | Speise = min(nötig, vorhanden); reicht sie nicht: Rest-Zucker = Zucker_ges − Speise_vorh · CO₂_Vergärung(SW, TRE_Ende) / 0,468 | wie 1 | ja | Speise gesamt, je Flasche, Rest-Zucker |
+| 4 | Spunden (rechtzeitig schlauchen) | keins | A_v(SW, SRE_Ende): ohne Schnellgärprobe aus dem Vergärungsgrad | – | Grünschlauchzeitpunkt, Spundungsdruck |
+| 5 | Zwangskarbonisierung (Fass, CO₂-Flasche) | keins | A_v(SW, SRE_Ist) ohne Zuwachs | – | Druck der CO₂-Flasche = p(c_Ziel, T) |
+| 6 | Spunden mit Zuckerausgleich | Liegt SRE_Jungbier (auf 0,1 °P gerundet) unter dem Grünschlauchzeitpunkt: Zucker = Zucker(c_Ziel, SW, SRE_Ende, SRE_Jungbier, T_Jungbier) · Jungbiermenge, sonst 0 | wie 4, mit Zucker | nein | Hinweis „zu spät geschlaucht – x g Zucker ausgleichen“ |
+
+- **Ohne Auswahl** (Altbestand) wird abgeleitet: „spunden“ markiert ⇒ 4, Speisemenge > 0 ⇒ 3, sonst 1. Gerechnet wird dann wie bisher: Zucker = Zucker_ges abzüglich Speise, kein Zucker bei Spunden.
+- **Süßkraft:** Die angezeigte Zuckermenge (Art 1, 3) ist Zucker / Süßkraft [C, fachlich U: Glukose-Monohydrat bräuchte eher × 1,1, siehe 15.8].
+- **Hinweise der App:**
+  - Art 4 ohne Schnellgärprobe: „Nur aus dem Vergärungsgrad geschätzt – Schnellgärprobe empfohlen“.
+  - Liegt der Restextrakt des Jungbiers unter dem Grünschlauchzeitpunkt, wird das Ziel-CO₂ nicht erreicht: Hinweis und Angebot von Art 6.
+- **Prüfungen beim Abfüllen:**
+  - Nicht alle Gärzutaten zugegeben/entnommen ⇒ Rückfrage.
+  - Mit Schnellgärprobe: Jungbier über dem Grünschlauchzeitpunkt ⇒ Rückfrage „Grünschlauchzeitpunkt nicht erreicht“; Jungbier unter der Schnellgärprobe ⇒ Rückfrage.
+  - Danach Status „abgefüllt“ mit Abfülldatum und Beginn der Reifung.
+
+### 15.4 Mengen und Alkohol des fertigen Biers [C]
+- **Abgefüllte Menge** = Jungbiermenge + Wasser der Zuckerlösung (nicht bei Spunden).
+- **Alkohol fertig:** A = A_v(SW, SRE, A_Zucker) / (1 + V_Wasser / V_Jungbier) mit:
+  - A_Zucker = 0,488 · Zucker[g] / V_Jungbier / 10 (Alkohol aus Zucker, wird zu A_w addiert; Einheitenmischung w/v zu w/w, Fehler ≈ 1 % relativ [A]).
+  - Verdünnung V_Wasser nur bei Zucker > 0 und Art 1 oder 3.
+  - SRE = SRE_Ist (14.4), bei Art 4/6 ohne Schnellgärprobe die geschätzte Endvergärung.
+- **Reifezeit:** Wochen seit Beginn der Reifung (sonst Abfülldatum): ⌊Tage / 7⌋ + 1.
+
+### 15.5 Flaschen
+- Liste je Sud aus Größe [L] und Anzahl, z. B. 40 × 0,5 L, 12 × 0,33 L. Leer = Anzahl aus abgefüllter Menge / Standard-Flaschengröße.
+- **Vorschlag:** eine Zeile mit der Standardgröße, Anzahl = ⌊abgefüllte Menge / Größe⌋.
+- **Weitere Größe:** erste noch nicht verwendete aus (Standard, 0,5, 0,33, 0,75, 1,0, 0,25, 2,0), Anzahl = ⌊nicht verteilte Menge / Größe⌋.
+- Anzeige je Zeile: Menge = Größe · Anzahl; Zucker je Flasche = Zucker[g/L] · Größe; Speise je Flasche [mL] = Speise_gesamt[mL] / V_Jungbier · Größe.
+- Summe: Anzahl, Liter; Rest = abgefüllte Menge − Liter („noch nicht verteilt“ bzw. „mehr als abgefüllt“).
+- Speicherformat (für Austausch): „Größe:Anzahl;…“ mit Punkt als Dezimaltrennzeichen, z. B. „0.5:40;0.33:12“; ungültige Teile werden übergangen.
+- Kopieren eines Suds übernimmt die Flaschen nicht, Teilen auch nicht.
+
+### 15.6 Richtwerte Ziel-CO₂ [S]
+1 Vol. CO₂ ≈ 1,96 g/L.
+
+| Bierart | g/L | Vol. |
+|---|---|---|
+| Britische Ales (Bitter, Mild) | 2,9 – 3,9 | 1,5 – 2,0 |
+| Porter, Stout | 3,3 – 4,5 | 1,7 – 2,3 |
+| Belgische Ales | 3,7 – 4,7 | 1,9 – 2,4 |
+| Amerikanische Ales, Lager, Pils | 4,3 – 5,3 | 2,2 – 2,7 |
+| Frucht-Lambic | 5,9 – 8,8 | 3,0 – 4,5 |
+| Deutsches Weizenbier | 6,5 – 8,8 | 3,3 – 4,5 |
+
+### 15.7 Prüfwerte
+Gemeinsame Eingabe, wenn nicht anders genannt: SW 12 °P, SRE_Ende = SRE_Jungbier = 2,5 °P, Ziel-CO₂ 5 g/L, T = 20 °C, Jungbier 20 L.
+
+| Nr | Fall | Erwartung |
+|---|---|---|
+| A1 | Zucker je Liter | 7,14 g/L (142,8 g gesamt) |
+| A1b | Jungbier noch 3,0 °P (vergärt bis 2,5) | nötiges CO₂ 1,43 g/L ⇒ 3,05 g/L Zucker |
+| A2 | Speise je Liter | 91,8 mL/L (1,84 L gesamt) |
+| A3 | Grünschlauchzeitpunkt bei 20 / 12 °C | 3,37 / 3,25 °P |
+| A4 | Spundungsdruck 5 g/L bei 20 / 12 °C; 7 g/L bei 20 °C | 2,04 / 1,37 / 3,26 bar |
+| A5 | Alkohol fertig mit 7,14 g/L Zucker, ohne Verdünnung | 5,59 %vol (Jungbier 5,14) |
+| A6 | wie A5, 0,5 L Wasser in der Zuckerlösung | 5,45 %vol |
+| A7 | Art 3, nur 1,0 L Speise vorhanden | Rest-Zucker 65,0 g |
+| A8 | Art 6, Jungbier 2,6 °P (unter 3,37) | 126,4 g Zucker |
+
+### 15.8 Offene Punkte
+- **Speise einheitlich mit TRE:** Das Referenzprogramm rechnete den Rest-Zucker bei zu wenig Speise (Art 3) bis 2026-12-06 mit SRE statt TRE und überschätzte so die vorhandene Speise (A7: 47,8 statt 65,0 g). Behoben; Speisebedarf und Rest-Zucker nutzen beide TRE.
+- Konstanten 0,468 g CO₂/g und 0,488 g Alkohol/g: Herkunft [U]. Stöchiometrisch: Saccharose 0,515/0,538, Glukose 0,489/0,511, Glukose-Monohydrat 0,444/0,465 [A].
+- Süßkraft als Divisor der Zuckermenge ist fachlich fragwürdig. Für die Karbonisierung zählt der vergärbare Zucker je Gramm, nicht die Süße. Besser wäre ein Faktor „vergärbarer Anteil“ je Zuckerart, z. B. Traubenzucker-Monohydrat ≈ 0,91 [A, U].
+- Standard-Ziel-CO₂ 5 g/L stammt aus dem Referenzprogramm, ohne Quelle [U]. Herkunft der Refraktometerformel „Standard“ [U].

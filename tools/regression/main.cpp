@@ -1141,6 +1141,28 @@ static int rundlaufAbfuellart(Brauhelfer& bh, QTextStream& out)
             setze(ModelSud::ColSWJungbier, sreAlt);
         }
 
+        // 3b) Speise reicht nicht (ext-s20): Rest-Zucker = Zucker gesamt - vorhandene Speise * CO2-Potenzial
+        //     der Speise (mit dem tatsaechlichen Restextrakt) / 0,468
+        {
+            const QVariant speiseAlt = sud->data(row, ModelSud::ColSpeisemenge);
+            setze(ModelSud::ColSchnellgaerprobeAktiv, sgpAlt);
+            setze(ModelSud::ColSpunden, false);
+            setze(ModelSud::ColAbfuellart, 3);
+            const double noetig = zahl(ModelSud::ColSpeiseNoetig) / 1000.0; // L
+            if (std::isfinite(noetig) && noetig > 0.0 && menge > 0.0)
+            {
+                setze(ModelSud::ColSpeisemenge, noetig / 2.0);
+                const double sre = zahl(ModelSud::ColSREIst);
+                const double zGes = BierCalc::zucker(zahl(ModelSud::ColCO2), sw, sre, zahl(ModelSud::ColSWJungbier), zahl(ModelSud::ColTemperaturKarbonisierung)) * menge;
+                const double soll = zGes - (noetig / 2.0) * BierCalc::co2Vergaerung(sw, BierCalc::toTRE(sw, sre)) / BierCalc::co2Zucker();
+                if (!gleich(zahl(ModelSud::ColZuckerAnteil), soll))
+                    p << QStringLiteral("Art 3 halbe Speise: Zucker %1 statt %2").arg(zahl(ModelSud::ColZuckerAnteil)).arg(soll);
+                if (!gleich(zahl(ModelSud::ColZuckerAnteil), zGes / 2.0))
+                    p << QStringLiteral("Art 3 halbe Speise: Zucker %1 nicht die Haelfte von %2").arg(zahl(ModelSud::ColZuckerAnteil)).arg(zGes);
+                setze(ModelSud::ColSpeisemenge, speiseAlt);
+            }
+        }
+
         // 7) Rueckweg exakt
         setze(ModelSud::ColSchnellgaerprobeAktiv, sgpAlt);
         setze(ModelSud::ColSpunden, spundenAlt);

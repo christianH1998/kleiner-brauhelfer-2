@@ -1500,3 +1500,14 @@ schreiben, Liste, Summe), --rundlauf-braumodus, Export 2009 geprüft. App-Test: 
 alle Flaschen (79 Etiketten ⇒ 4 Bögen); nicht gespeichert, Datenbank und INI zurückgesetzt.
 Nicht in der App geprüft: PDF mit unterschiedlichen Flaschengrößen je Auftrag.
 Hinweis: Übersetzungen (translations/*.ts) sind nicht aktualisiert.
+
+Nachtrag S20 (2026-12-06, nur Dokumentation): Spezifikation v0.9 mit Teil B "Gärung und
+Messung" (Abschnitt 14) und "Abfüllen und Karbonisierung" (Abschnitt 15) inklusive
+Prüfwerten.
+
+Fehlerbehebung Abfüllen, Abfüllart "Speise": Reicht die vorhandene Speise nicht, wird der
+fehlende Zucker jetzt richtig berechnet. Bisher wurde das CO₂ der vorhandenen Speise mit dem
+scheinbaren statt dem tatsächlichen Restextrakt gerechnet und dadurch überschätzt; der
+Zuckervorschlag war zu klein (Beispiel 20 L, 1 L Speise: 47,8 g statt 65,0 g).
+Betrifft nur noch nicht abgefüllte Sude mit Speise (abgefüllte werden nicht neu berechnet).
+Prüfung: Rundlauftest Abfüllart um den Fall "halbe Speise" erweitert.
