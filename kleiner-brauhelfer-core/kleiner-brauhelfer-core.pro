@@ -62,6 +62,7 @@ SOURCES += \
     plausibilitaet.cpp \
     brauvorbereitung.cpp \
     etikettenbogen.cpp \
+    etikettvorlage.cpp \
     kalibrierung.cpp \
     brauablauf.cpp \
     datenbankexport.cpp \
@@ -106,6 +107,7 @@ HEADERS += \
     plausibilitaet.h \
     brauvorbereitung.h \
     etikettenbogen.h \
+    etikettvorlage.h \
     kalibrierung.h \
     brauablauf.h \
     datenbankexport.h \

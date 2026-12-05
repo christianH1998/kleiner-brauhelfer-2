@@ -22,6 +22,19 @@
 #include <QPushButton>
 #include <QSpinBox>
 #include <QVBoxLayout>
+#include <QApplication>
+#include <QClipboard>
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QHeaderView>
+#include <QLineEdit>
+#include <QTextBrowser>
+#include <QTreeWidget>
+#include <QFileSystemWatcher>
+#include <QTimer>
+#include <QRegularExpression>
+#include <QUrl>
+#include "etikettvorlage.h"
 #include "brauhelfer.h"
 #include "settings.h"
 #include "templatetags.h"
@@ -101,6 +114,15 @@ DlgEtikett::DlgEtikett(QWidget *parent) :
     on_cbEditMode_clicked(ui->cbEditMode->isChecked());
 
     bogenAufbauen(ui->verticalLayout);
+    vorlageAufbauen(ui->verticalLayout);
+
+    // Aenderungen an der Vorlagendatei (z. B. Speichern in Inkscape) automatisch anzeigen
+    mWatcher = new QFileSystemWatcher(this);
+    mWatcherTimer = new QTimer(this);
+    mWatcherTimer->setSingleShot(true);
+    mWatcherTimer->setInterval(500);
+    connect(mWatcher, &QFileSystemWatcher::fileChanged, this, [this]() { mWatcherTimer->start(); });
+    connect(mWatcherTimer, &QTimer::timeout, this, [this]() { vorlageNeuLaden(true); });
 
     ui->table->selectRow(0);
     updateAll();
@@ -210,13 +232,11 @@ QString DlgEtikett::generateSvg(const QString &svg)
 void DlgEtikett::updateTemplateFilePath()
 {
     QDir baseDir(gSettings->databaseDir());
-    QFileInfo fi(data(ModelEtiketten::ColPfad).toString());
-    if (!fi.isFile())
-        mTemplateFilePath = QString();
-    else if (QDir::isRelativePath(fi.filePath()))
-        mTemplateFilePath =  QDir::cleanPath(baseDir.filePath(fi.filePath()));
-    else
-        mTemplateFilePath = fi.filePath();
+    QString pfad = data(ModelEtiketten::ColPfad).toString();
+    if (!pfad.isEmpty() && QDir::isRelativePath(pfad))
+        pfad = QDir::cleanPath(baseDir.filePath(pfad));
+    mTemplateFilePath = !pfad.isEmpty() && QFileInfo(pfad).isFile() ? pfad : QString();
+    dateiBeobachten();
 }
 
 void DlgEtikett::updateSvg()
@@ -227,9 +247,11 @@ void DlgEtikett::updateSvg()
     ui->frameBackgroundColor->setPalette(pal);
     ui->viewSvg->setViewBackgroundColor(bgColor);
 
+    mLadeFehler = false;
     if (mTemplateFilePath.isEmpty())
     {
         ui->viewSvg->clear();
+        vorlagePruefen();
         return;
     }
 
@@ -241,11 +263,11 @@ void DlgEtikett::updateSvg()
         if (ui->cbTagsErsetzen->isChecked())
         {
             QString svg = generateSvg(ui->tbTemplate->toPlainText());
-            ui->viewSvg->load(svg.toUtf8());
+            mLadeFehler = !ui->viewSvg->load(svg.toUtf8());
         }
         else
         {
-            ui->viewSvg->load(ui->tbTemplate->toPlainText().toUtf8());
+            mLadeFehler = !ui->viewSvg->load(ui->tbTemplate->toPlainText().toUtf8());
         }
     }
     else
@@ -255,19 +277,25 @@ void DlgEtikett::updateSvg()
             QFile file(mTemplateFilePath);
             if (file.open(QIODevice::ReadOnly | QIODevice::Text))
             {
-                QString svg_template = file.readAll();
+                QString svg_template = QString::fromUtf8(file.readAll());
                 file.close();
                 QString svg = generateSvg(svg_template);
-                ui->viewSvg->load(svg.toUtf8());
+                mLadeFehler = !ui->viewSvg->load(svg.toUtf8());
+            }
+            else
+            {
+                ui->viewSvg->clear();
+                mLadeFehler = true;
             }
         }
         else
         {
-            ui->viewSvg->load(mTemplateFilePath);
+            mLadeFehler = !ui->viewSvg->load(mTemplateFilePath);
         }
     }
 
     QDir::setCurrent(currentPath);
+    vorlagePruefen();
 }
 
 void DlgEtikett::updateTags()
@@ -287,6 +315,7 @@ void DlgEtikett::updateTemplateTags()
     mTemplateTags[QStringLiteral("n")] = "n";
     updateTags();
     updateSvg();
+    platzhalterAktualisieren();
 }
 
 bool DlgEtikett::checkSave()
@@ -387,7 +416,7 @@ void DlgEtikett::on_btnOeffnen_clicked()
 
 void DlgEtikett::on_btnAktualisieren_clicked()
 {
-    updateSvg();
+    vorlageNeuLaden(false);
 }
 
 void DlgEtikett::on_cbTagsErsetzen_stateChanged()
@@ -414,17 +443,7 @@ void DlgEtikett::on_cbEditMode_clicked(bool checked)
 
     if (checked)
     {
-        QFile file(mTemplateFilePath);
-        if (file.open(QIODevice::ReadOnly | QIODevice::Text))
-        {
-            ui->tbTemplate->setPlainText(file.readAll());
-            ui->lblFilePath->setText("<a href=\"" + file.fileName() + "\">" + file.fileName() + "</a>");
-            file.close();
-        }
-        else
-        {
-            ui->tbTemplate->setPlainText(QStringLiteral(""));
-        }
+        editorAusDateiLaden();
     }
     else
     {
@@ -451,6 +470,7 @@ void DlgEtikett::on_btnSaveTemplate_clicked()
         return;
     file.write(ui->tbTemplate->toPlainText().toUtf8());
     file.close();
+    mEditorStand = QFileInfo(mTemplateFilePath).lastModified();
     ui->btnSaveTemplate->setVisible(false);
 }
 
@@ -487,6 +507,20 @@ void DlgEtikett::on_btnExport_clicked()
 }
 
 #ifdef QT_PRINTSUPPORT_LIB
+
+// Qt-PDF-Ausgabe (QPdfEngine, verifiziert Qt 6.11) zieht um gefuellte SVG-Pfade eine schwarze Kontur
+// in Breite stroke-width (sonst 1 Einheit), obwohl kein stroke gesetzt ist; der Windows-Druck ist korrekt.
+// Fuer PDF daher jedes Etikett als Bild (hoechstens 600 dpi) einsetzen.
+bool DlgEtikett::alsBild(const QPrinter *printer) const
+{
+    return ui->cbUseImagePainter->isChecked() || printer->outputFormat() == QPrinter::PdfFormat;
+}
+
+double DlgEtikett::bildFaktor(double pxProMm)
+{
+    const double maxPxProMm = 600.0 / 25.4;
+    return pxProMm > maxPxProMm ? maxPxProMm / pxProMm : 1.0;
+}
 
 void DlgEtikett::onPrinterPaintRequested(QPrinter *printer)
 {
@@ -573,13 +607,15 @@ void DlgEtikett::onPrinterPaintRequested(QPrinter *printer)
             svgView.load(svg.toUtf8());
         }
 
-        if (ui->cbUseImagePainter->isChecked())
+        if (alsBild(printer))
         {
-            QImage image(labelWidth, labelHeight, QImage::Format_ARGB32_Premultiplied);
-            QPainter imagePainter(&image);
+            const double f = bildFaktor(faktorPxPerMM);
+            QImage image(qRound(labelWidth * f), qRound(labelHeight * f), QImage::Format_ARGB32_Premultiplied);
             image.fill(Qt::transparent);
+            QPainter imagePainter(&image);
             if (svgView.renderer())
                 svgView.renderer()->render(&imagePainter);
+            imagePainter.end();
             painter.drawImage(rect, image);
         }
         else
@@ -727,7 +763,10 @@ void DlgEtikett::updateValues()
             }
         }
     }
-    ui->scrollArea->setEnabled(ui->cbAuswahl->currentIndex() != 0);
+    const bool vorlage = ui->cbAuswahl->currentIndex() != 0;
+    ui->groupBox_5->setEnabled(vorlage);
+    ui->groupBox_3->setEnabled(vorlage);
+    ui->groupBox->setEnabled(mSud->row() >= 0);
     bogenAnzeigen();
     if (!ui->tbAnzahl->hasFocus())
         ui->tbAnzahl->setValue(data(ModelEtiketten::ColAnzahl).toInt());
@@ -858,7 +897,7 @@ void DlgEtikett::bogenAufbauen(QVBoxLayout *layout)
     box->setToolTip(tr("Vorgestanzte Etiketten auf einem Blatt: Das Raster wird ab der Papierkante gesetzt, "
                        "unabhängig von den Rändern des Druckers. „frei“ = bisheriges Verhalten mit Etikettgröße und Abständen unten."));
     QVBoxLayout *v = new QVBoxLayout(box);
-    mCbBogen = new QComboBox(box);
+    mCbBogen = new ComboBox(box);
     v->addWidget(mCbBogen);
     QHBoxLayout *knoepfe = new QHBoxLayout();
     mBtnBogenKopieren = new QPushButton(tr("Als eigenen Bogen speichern…"), box);
@@ -872,7 +911,7 @@ void DlgEtikett::bogenAufbauen(QVBoxLayout *layout)
     QFormLayout *f = new QFormLayout(mBogenFelder);
     f->setContentsMargins(0, 0, 0, 0);
     auto mm = [&](double max, int dez = 1) {
-        QDoubleSpinBox *s = new QDoubleSpinBox(mBogenFelder);
+        QDoubleSpinBox *s = new DoubleSpinBox(mBogenFelder);
         s->setRange(0.0, max);
         s->setDecimals(dez);
         s->setSingleStep(0.5);
@@ -882,7 +921,7 @@ void DlgEtikett::bogenAufbauen(QVBoxLayout *layout)
         return s;
     };
     auto anzahl = [&](int max) {
-        QSpinBox *s = new QSpinBox(mBogenFelder);
+        QSpinBox *s = new SpinBox(mBogenFelder);
         s->setRange(1, max);
         s->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
         connect(s, &QSpinBox::valueChanged, this, &DlgEtikett::bogenFelderGeaendert);
@@ -910,8 +949,10 @@ void DlgEtikett::bogenAufbauen(QVBoxLayout *layout)
 
     QFormLayout *s = new QFormLayout();
     QHBoxLayout *start = new QHBoxLayout();
-    mSbStartZeile = new QSpinBox(box);
-    mSbStartSpalte = new QSpinBox(box);
+    mSbStartZeile = new SpinBox(box);
+    mSbStartSpalte = new SpinBox(box);
+    mSbStartZeile->setMinimumWidth(50);
+    mSbStartSpalte->setMinimumWidth(50);
     start->addWidget(new QLabel(tr("Zeile"), box));
     start->addWidget(mSbStartZeile);
     start->addWidget(new QLabel(tr("Spalte"), box));
@@ -930,10 +971,11 @@ void DlgEtikett::bogenAufbauen(QVBoxLayout *layout)
             startSetzen(bogen().index(mSbStartZeile->value(), mSbStartSpalte->value()));
     });
     QHBoxLayout *versatz = new QHBoxLayout();
-    mSbVersatzX = new QDoubleSpinBox(box);
-    mSbVersatzY = new QDoubleSpinBox(box);
+    mSbVersatzX = new DoubleSpinBox(box);
+    mSbVersatzY = new DoubleSpinBox(box);
     for (QDoubleSpinBox *sb : {mSbVersatzX, mSbVersatzY})
     {
+        sb->setMinimumWidth(60);
         sb->setRange(-20.0, 20.0);
         sb->setDecimals(1);
         sb->setSingleStep(0.5);
@@ -1132,8 +1174,9 @@ void DlgEtikett::bogenAnzeigen()
     mBogenFelder->setEnabled(eigen);
     mBogenFelder->setToolTip(raster && !eigen ? tr("Mitgelieferter Bogen: zum Ändern „Als eigenen Bogen speichern…“.") : QString());
     mBtnBogenLoeschen->setEnabled(eigen);
-    ui->groupBox_4->setEnabled(!raster);
-    ui->groupBox_2->setEnabled(!raster);
+    const bool vorlage = ui->cbAuswahl->currentIndex() != 0;
+    ui->groupBox_4->setEnabled(vorlage && !raster);
+    ui->groupBox_2->setEnabled(vorlage && !raster);
     ui->groupBox_4->setToolTip(raster ? tr("Im Bogenraster gelten die Maße des Bogens.") : QString());
     ui->groupBox_2->setToolTip(ui->groupBox_4->toolTip());
     mSbStartZeile->setEnabled(raster);
@@ -1308,15 +1351,16 @@ void DlgEtikett::druckenImRaster(QPrinter *printer)
             Mustache::QtVariantContext context(mTemplateTags);
             svgView.load(mustacheRenderer.render(svg_template, &context).toUtf8());
         }
-        if (ui->cbUseImagePainter->isChecked())
+        if (alsBild(printer))
         {
-            QImage image(qRound(rect.width() * pxProMm), qRound(rect.height() * pxProMm), QImage::Format_ARGB32_Premultiplied);
+            const double bildPxProMm = pxProMm * bildFaktor(pxProMm);
+            QImage image(qRound(rect.width() * bildPxProMm), qRound(rect.height() * bildPxProMm), QImage::Format_ARGB32_Premultiplied);
             image.fill(Qt::transparent);
             QPainter imagePainter(&image);
             if (svgView.renderer())
             {
                 const QRectF ziel = einpassen(QRectF(0, 0, rect.width(), rect.height()));
-                svgView.renderer()->render(&imagePainter, QRectF(ziel.topLeft() * pxProMm, ziel.size() * pxProMm));
+                svgView.renderer()->render(&imagePainter, QRectF(ziel.topLeft() * bildPxProMm, ziel.size() * bildPxProMm));
             }
             imagePainter.end();
             painter.drawImage(rect, image);
@@ -1356,3 +1400,425 @@ void DlgEtikett::nachDruckFragen(int anzahl)
         startSetzen(neu);
 }
 #endif
+
+void DlgEtikett::vorlageAufbauen(QVBoxLayout *layout)
+{
+    QGroupBox *box = new QGroupBox(tr("Platzhalter und Vorlage"), ui->scrollAreaWidgetContents);
+    QVBoxLayout *v = new QVBoxLayout(box);
+    QLabel *intro = new QLabel(tr("Platzhalter werden beim Druck durch die Werte des Suds ersetzt. In Inkscape genau so "
+                                  "eintippen, wie in der ersten Spalte angezeigt (mit den doppelten geschweiften Klammern). "
+                                  "Angehakte Platzhalter kommen in den Entwurf."), box);
+    intro->setWordWrap(true);
+    v->addWidget(intro);
+    mTreePlatzhalter = new QTreeWidget(box);
+    mTreePlatzhalter->setColumnCount(2);
+    mTreePlatzhalter->setHeaderLabels({tr("Platzhalter"), tr("Wert dieses Suds")});
+    mTreePlatzhalter->setMinimumHeight(260);
+    mTreePlatzhalter->setRootIsDecorated(true);
+    mTreePlatzhalter->header()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
+    mTreePlatzhalter->setToolTip(tr("Haken: kommt in den Entwurf. Doppelklick: im Bearbeitungsmodus an der Cursorposition "
+                                    "einfügen, sonst in die Zwischenablage kopieren."));
+    v->addWidget(mTreePlatzhalter);
+    mLblPlatzhalter = new QLabel(box);
+    mLblPlatzhalter->setWordWrap(true);
+    mLblPlatzhalter->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    v->addWidget(mLblPlatzhalter);
+
+    QHBoxLayout *knoepfe = new QHBoxLayout();
+    QPushButton *erstellen = new QPushButton(tr("Etikettvorlage erstellen…"), box);
+    erstellen->setToolTip(tr("Erzeugt einen Entwurf in Etikettgröße mit den angehakten Platzhaltern, "
+                             "der anschließend in Inkscape gestaltet wird."));
+    QPushButton *hilfe = new QPushButton(tr("Hilfe: Inkscape…"), box);
+    knoepfe->addWidget(erstellen);
+    knoepfe->addWidget(hilfe);
+    v->addLayout(knoepfe);
+
+    mLblPruefung = new QLabel(box);
+    mLblPruefung->setWordWrap(true);
+    mLblPruefung->setTextFormat(Qt::RichText);
+    v->addWidget(mLblPruefung);
+
+    layout->insertWidget(1, box);
+
+    connect(erstellen, &QPushButton::clicked, this, &DlgEtikett::vorlageErstellen);
+    connect(hilfe, &QPushButton::clicked, this, &DlgEtikett::inkscapeHilfe);
+    connect(mTreePlatzhalter, &QTreeWidget::itemDoubleClicked, this, [this](QTreeWidgetItem *item) { platzhalterDoppelklick(item); });
+    connect(mTreePlatzhalter, &QTreeWidget::itemChanged, this, [this](QTreeWidgetItem *item) {
+        const QString pfad = item->data(0, Qt::UserRole).toString();
+        if (pfad.isEmpty())
+            return;
+        if (item->checkState(0) == Qt::Checked)
+            mPlatzhalterAuswahl.insert(pfad);
+        else
+            mPlatzhalterAuswahl.remove(pfad);
+    });
+    connect(mTreePlatzhalter, &QTreeWidget::currentItemChanged, this, [this](QTreeWidgetItem *item) {
+        if (!item || item->data(0, Qt::UserRole).toString().isEmpty())
+        {
+            mLblPlatzhalter->clear();
+            return;
+        }
+        mLblPlatzhalter->setText(QStringLiteral("%1 – %2").arg(item->text(0), item->data(1, Qt::UserRole).toString()));
+    });
+    platzhalterAktualisieren();
+}
+
+void DlgEtikett::platzhalterAktualisieren()
+{
+    if (!mTreePlatzhalter)
+        return;
+    QList<Etikettvorlage::Platzhalter> liste = Etikettvorlage::katalog();
+    if (!mPlatzhalterAuswahlInit)
+    {
+        for (const Etikettvorlage::Platzhalter &p : std::as_const(liste))
+            if (p.standard)
+                mPlatzhalterAuswahl.insert(p.pfad);
+        mPlatzhalterAuswahlInit = true;
+    }
+    liste.append(Etikettvorlage::eigeneTags(mTemplateTags));
+
+    const QString aktuell = mTreePlatzhalter->currentItem() ? mTreePlatzhalter->currentItem()->data(0, Qt::UserRole).toString() : QString();
+    QSet<QString> zu;
+    for (int i = 0; i < mTreePlatzhalter->topLevelItemCount(); ++i)
+        if (!mTreePlatzhalter->topLevelItem(i)->isExpanded())
+            zu.insert(mTreePlatzhalter->topLevelItem(i)->text(0));
+    const bool erstesMal = mTreePlatzhalter->topLevelItemCount() == 0;
+
+    QSignalBlocker blocker(mTreePlatzhalter);
+    mTreePlatzhalter->clear();
+    QMap<QString, QTreeWidgetItem*> gruppen;
+    QTreeWidgetItem *auswahl = nullptr;
+    for (const Etikettvorlage::Platzhalter &p : std::as_const(liste))
+    {
+        QTreeWidgetItem *g = gruppen.value(p.gruppe);
+        if (!g)
+        {
+            g = new QTreeWidgetItem(mTreePlatzhalter, {p.gruppe});
+            g->setFlags(Qt::ItemIsEnabled);
+            QFont f = g->font(0);
+            f.setBold(true);
+            g->setFont(0, f);
+            gruppen.insert(p.gruppe, g);
+        }
+        QString wert;
+        if (p.pfad == QStringLiteral("n"))
+            wert = tr("1, 2, 3 …");
+        else if (p.pfad == QStringLiteral("N"))
+            wert = QString::number(ui->tbAnzahl->value());
+        else
+            wert = Etikettvorlage::wert(mTemplateTags, p.pfad).toString();
+        QTreeWidgetItem *item = new QTreeWidgetItem(g, {p.platzhalter(), wert.isEmpty() ? tr("(leer)") : wert});
+        item->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable | Qt::ItemIsUserCheckable);
+        item->setCheckState(0, mPlatzhalterAuswahl.contains(p.pfad) ? Qt::Checked : Qt::Unchecked);
+        item->setData(0, Qt::UserRole, p.pfad);
+        item->setData(1, Qt::UserRole, p.bedeutung);
+        item->setToolTip(0, p.bedeutung);
+        item->setToolTip(1, p.bedeutung);
+        if (p.farbe && !wert.isEmpty())
+            item->setData(1, Qt::DecorationRole, QColor(wert));
+        if (wert.isEmpty())
+            item->setForeground(1, QBrush(Qt::gray));
+        if (p.pfad == aktuell)
+            auswahl = item;
+    }
+    for (QTreeWidgetItem *g : std::as_const(gruppen))
+        g->setExpanded(erstesMal || !zu.contains(g->text(0)));
+    if (auswahl)
+        mTreePlatzhalter->setCurrentItem(auswahl);
+}
+
+void DlgEtikett::platzhalterDoppelklick(QTreeWidgetItem *item)
+{
+    const QString pfad = item ? item->data(0, Qt::UserRole).toString() : QString();
+    if (pfad.isEmpty())
+        return;
+    const QString text = item->text(0);
+    if (ui->cbEditMode->isChecked() && !mTemplateFilePath.isEmpty())
+    {
+        ui->tbTemplate->setFocus();
+        ui->tbTemplate->textCursor().insertText(text);
+        mLblPlatzhalter->setText(tr("%1 an der Cursorposition eingefügt (Bearbeitungsmodus).").arg(text));
+    }
+    else
+    {
+        QApplication::clipboard()->setText(text);
+        mLblPlatzhalter->setText(tr("%1 in die Zwischenablage kopiert – in Inkscape mit dem Textwerkzeug einfügen (Strg+V).").arg(text));
+    }
+}
+
+void DlgEtikett::vorlageErstellen()
+{
+    if (checkSave())
+        return;
+    QList<Etikettvorlage::Platzhalter> auswahl;
+    QList<Etikettvorlage::Platzhalter> alle = Etikettvorlage::katalog();
+    alle.append(Etikettvorlage::eigeneTags(mTemplateTags));
+    for (const Etikettvorlage::Platzhalter &p : std::as_const(alle))
+        if (mPlatzhalterAuswahl.contains(p.pfad))
+            auswahl.append(p);
+    if (auswahl.isEmpty())
+    {
+        QMessageBox::information(this, tr("Etikettvorlage erstellen"), tr("Bitte zuerst die gewünschten Platzhalter anhaken."));
+        return;
+    }
+
+    // Groesse: Bogen, sonst Etikettgroesse des Suds, sonst 70 x 36 mm
+    double breite = 70.0, hoehe = 36.0;
+    if (rasterAktiv())
+    {
+        breite = bogen().breite;
+        hoehe = bogen().hoehe;
+    }
+
+    QDialog dlg(this);
+    dlg.setWindowTitle(tr("Etikettvorlage erstellen"));
+    QFormLayout *f = new QFormLayout(&dlg);
+    QLineEdit *name = new QLineEdit(&dlg);
+    name->setText(mSud->row() >= 0 ? mSud->getSudname() : tr("Mein Etikett"));
+    auto mm = [&](double wert, double max) {
+        QDoubleSpinBox *s = new DoubleSpinBox(&dlg);
+        s->setRange(0.0, max);
+        s->setDecimals(1);
+        s->setSuffix(QStringLiteral(" mm"));
+        s->setValue(wert);
+        return s;
+    };
+    QDoubleSpinBox *sbB = mm(breite, 1000.0);
+    QDoubleSpinBox *sbH = mm(hoehe, 1000.0);
+    QDoubleSpinBox *sbR = mm(4.0, 30.0);
+    sbB->setMinimum(5.0);
+    sbH->setMinimum(5.0);
+    sbR->setToolTip(tr("Hilfslinien in diesem Abstand zum Etikettenrand; wichtige Inhalte innerhalb halten. "
+                       "Führungslinien werden nicht gedruckt."));
+    f->addRow(tr("Name"), name);
+    f->addRow(tr("Breite"), sbB);
+    f->addRow(tr("Höhe"), sbH);
+    f->addRow(tr("Sicherheitsabstand"), sbR);
+    QLabel *hinweis = new QLabel(tr("Es entsteht ein <b>Entwurf</b>: die angehakten Platzhalter als einfache Textzeilen "
+                                    "(%1 Stück). Gestaltung (Schrift, Farben, Bilder, Anordnung) anschließend in Inkscape; "
+                                    "die Platzhalter dabei an einem Stück lassen.").arg(auswahl.size()), &dlg);
+    hinweis->setWordWrap(true);
+    f->addRow(hinweis);
+    QDialogButtonBox *bb = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
+    f->addRow(bb);
+    connect(bb, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+    connect(bb, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+    dlg.resize(460, dlg.sizeHint().height());
+    if (dlg.exec() != QDialog::Accepted)
+        return;
+
+    QString dateiName = name->text().simplified();
+    static const QRegularExpression reUngueltig(QStringLiteral("[\\\\/:*?\"<>|]"));
+    dateiName.remove(reUngueltig);
+    dateiName.replace(QLatin1Char(' '), QLatin1Char('_'));
+    if (dateiName.isEmpty())
+        dateiName = QStringLiteral("Etikett");
+    QDir dir(gSettings->dataDir(3));
+    if (!dir.exists())
+        dir.mkpath(QStringLiteral("."));
+    const QString pfad = dir.filePath(dateiName + QStringLiteral(".svg"));
+    if (QFile::exists(pfad))
+    {
+        if (QMessageBox::question(this, tr("Etikettvorlage erstellen"),
+                                  tr("Die Datei „%1“ gibt es schon. Überschreiben?").arg(QDir::toNativeSeparators(pfad))) != QMessageBox::Yes)
+            return;
+    }
+    QFile file(pfad);
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Text))
+    {
+        QMessageBox::warning(this, tr("Etikettvorlage erstellen"), tr("Die Datei „%1“ konnte nicht geschrieben werden.").arg(QDir::toNativeSeparators(pfad)));
+        return;
+    }
+    file.write(Etikettvorlage::svgErzeugen(auswahl, sbB->value(), sbH->value(), sbR->value()).toUtf8());
+    file.close();
+
+    // dem Sud zuordnen
+    updateAuswahlListe();
+    if (mSud->row() >= 0)
+    {
+        for (int i = 0; i < ui->cbAuswahl->count(); ++i)
+        {
+            if (ui->cbAuswahl->itemData(i).toString() == pfad)
+            {
+                ui->cbAuswahl->setCurrentIndex(i);
+                on_cbAuswahl_activated(i);
+                break;
+            }
+        }
+        setData(ModelEtiketten::ColBreite, sbB->value());
+        setData(ModelEtiketten::ColHoehe, sbH->value());
+        updateValues();
+    }
+
+    QMessageBox box(QMessageBox::Information, tr("Etikettvorlage erstellt"),
+                    tr("Der Entwurf wurde gespeichert:\n%1\n\nEr muss noch gestaltet werden: Datei in Inkscape öffnen, "
+                       "gestalten, speichern und hier „Aktualisieren“ drücken. Hinweise unter „Hilfe: Inkscape…“.")
+                        .arg(QDir::toNativeSeparators(pfad)),
+                    QMessageBox::Ok, this);
+    QPushButton *oeffnen = box.addButton(tr("Mit Standardprogramm öffnen"), QMessageBox::ActionRole);
+    QPushButton *ordner = box.addButton(tr("Ordner öffnen"), QMessageBox::ActionRole);
+    box.exec();
+    if (box.clickedButton() == oeffnen)
+        QDesktopServices::openUrl(QUrl::fromLocalFile(pfad));
+    else if (box.clickedButton() == ordner)
+        QDesktopServices::openUrl(QUrl::fromLocalFile(dir.absolutePath()));
+}
+
+void DlgEtikett::vorlagePruefen()
+{
+    if (!mLblPruefung)
+        return;
+    if (mTemplateFilePath.isEmpty())
+    {
+        mLblPruefung->setText(QStringLiteral("<span style='color:gray;'>%1</span>").arg(tr("Keine Vorlage gewählt.").toHtmlEscaped()));
+        return;
+    }
+    QString svg;
+    if (ui->cbEditMode->isChecked())
+    {
+        svg = ui->tbTemplate->toPlainText();
+    }
+    else
+    {
+        QFile file(mTemplateFilePath);
+        if (file.open(QIODevice::ReadOnly | QIODevice::Text))
+            svg = QString::fromUtf8(file.readAll());
+    }
+    const QList<Etikettvorlage::Befund> befunde = Etikettvorlage::pruefen(svg, mTemplateTags, QFileInfo(mTemplateFilePath).absolutePath());
+    QString html = QStringLiteral("<b>%1</b>").arg(tr("Prüfung der Vorlage").toHtmlEscaped());
+    if (mLadeFehler)
+        html += QStringLiteral("<br/><span style='color:#c00000;'>✗ %1</span>")
+                    .arg(tr("Die Vorlage konnte nicht geladen werden (Datei gesperrt, unvollständig gespeichert oder kein gültiges SVG). "
+                            "„Aktualisieren“ erneut drücken.").toHtmlEscaped());
+    if (befunde.isEmpty() && !mLadeFehler)
+        html += QStringLiteral("<br/><span style='color:#008000;'>✓ %1</span>").arg(tr("Keine Probleme gefunden.").toHtmlEscaped());
+    for (const Etikettvorlage::Befund &b : befunde)
+        html += QStringLiteral("<br/><span style='color:%1;'>%2 %3</span>")
+                    .arg(b.fehler ? QStringLiteral("#c00000") : QStringLiteral("#c06000"),
+                         b.fehler ? QStringLiteral("✗") : QStringLiteral("⚠"), b.text.toHtmlEscaped());
+    mLblPruefung->setText(html);
+}
+
+void DlgEtikett::inkscapeHilfe()
+{
+    QDialog dlg(this);
+    dlg.setWindowTitle(tr("Eigenes Etikett mit Inkscape"));
+    QVBoxLayout *v = new QVBoxLayout(&dlg);
+    QTextBrowser *text = new QTextBrowser(&dlg);
+    text->setOpenExternalLinks(true);
+    text->setHtml(tr(
+        "<h3>Warum Inkscape?</h3>"
+        "<p>Inkscape (<a href='https://inkscape.org'>inkscape.org</a>) ist kostenlos, läuft unter Windows, macOS und Linux und "
+        "speichert direkt im SVG-Format, das der kleine Brauhelfer liest. Maße lassen sich in mm einstellen, Texte bleiben echter "
+        "Text – nur so können die Platzhalter beim Druck ersetzt werden. Programme, die Text beim SVG-Export in Kurven umwandeln, "
+        "sind ungeeignet.</p>"
+        "<h3>Schritte</h3>"
+        "<ol>"
+        "<li>Platzhalter anhaken und <b>Etikettvorlage erstellen…</b> – der Entwurf hat schon die Etikettgröße in mm und "
+        "Hilfslinien für den Sicherheitsabstand.</li>"
+        "<li>Die Datei in Inkscape öffnen (Datei → Öffnen; der Ordner wird nach dem Erstellen angezeigt).</li>"
+        "<li>Gestalten: Schrift, Größe und Farbe der Textzeilen ändern, verschieben, Formen und Bilder ergänzen. "
+        "Wichtige Inhalte innerhalb der Hilfslinien halten – die meisten Drucker drucken nicht bis zum Papierrand.</li>"
+        "<li>Weitere Platzhalter: hier im Dialog doppelklicken (kopiert in die Zwischenablage) und in Inkscape mit dem "
+        "Textwerkzeug einfügen, oder genau so eintippen, z. B. <tt>{{Sud.Alkohol}}</tt>.</li>"
+        "<li>Speichern (Strg+S, Format „Inkscape-SVG“).</li>"
+        "<li>Hier <b>Aktualisieren</b> drücken: Die Vorschau zeigt das Etikett mit den Werten des Suds, darunter die Prüfung.</li>"
+        "</ol>"
+        "<h3>Worauf achten</h3>"
+        "<ul>"
+        "<li><b>Text mit einem Klick setzen</b>, nicht als Rahmen aufziehen. Aufgezogener Fließtext wird nicht angezeigt "
+        "(ggf. Text → „In normalen Text umwandeln“).</li>"
+        "<li><b>Platzhalter an einem Stück</b>: Wird nur ein Teil eines Platzhalters anders formatiert (z. B. ein Buchstabe fett), "
+        "zerlegt Inkscape ihn und er wird nicht mehr ersetzt. Dann den Platzhalter löschen und neu eintippen.</li>"
+        "<li><b>Bierfarbe</b>: Der Platzhalter <tt>{{Sud.FarbeRgb}}</tt> ist ein Farbwert. Im Entwurf füllt er einen Kreis. "
+        "Diese Form nicht umfärben; für eigene Formen im XML-Editor (Strg+Umschalt+X) das Attribut "
+        "<tt>fill</tt> auf <tt>{{Sud.FarbeRgb}}</tt> setzen.</li>"
+        "<li><b>Keine Filter</b> (Unschärfe, Schlagschatten) und keine Masken – sie werden nicht angezeigt.</li>"
+        "<li><b>Bilder einbetten</b> (beim Importieren „Einbetten“ wählen), sonst fehlen sie, wenn die Datei verschoben wird.</li>"
+        "<li><b>Schriften</b> müssen auf dem Rechner installiert sein, der druckt. Feste Texte ohne Platzhalter können "
+        "über Pfad → Objekt in Pfad umgewandelt werden; Platzhalter nie umwandeln.</li>"
+        "<li>Fehlt einem Platzhalter der Wert (z. B. Abfülldatum vor dem Abfüllen), bleibt er leer.</li>"
+        "</ul>"
+        "<h3>Platzhalter</h3>"
+        "<p>Die Liste im Dialog zeigt alle Platzhalter mit Bedeutung (Tooltip) und dem Wert des gewählten Suds. "
+        "<tt>{{n}}</tt> ist die laufende Nummer beim Druck, <tt>{{N}}</tt> die Anzahl. Eigene Werte lassen sich im Bereich "
+        "„Tags“ anlegen und erscheinen dann als eigene Platzhalter. Abschnitte wie "
+        "<tt>{{#Sud.Abfuelldatum}}abgefüllt {{Sud.Abfuelldatum}}{{/Sud.Abfuelldatum}}</tt> erscheinen nur, wenn ein Wert vorhanden ist.</p>"));
+    v->addWidget(text);
+    QDialogButtonBox *bb = new QDialogButtonBox(QDialogButtonBox::Close, &dlg);
+    connect(bb, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+    v->addWidget(bb);
+    dlg.resize(720, 640);
+    dlg.exec();
+}
+
+void DlgEtikett::dateiBeobachten()
+{
+    if (!mWatcher)
+        return;
+    const QStringList alt = mWatcher->files();
+    if (!alt.isEmpty())
+        mWatcher->removePaths(alt);
+    if (!mTemplateFilePath.isEmpty() && QFile::exists(mTemplateFilePath))
+        mWatcher->addPath(mTemplateFilePath);
+}
+
+void DlgEtikett::editorAusDateiLaden()
+{
+    QFile file(mTemplateFilePath);
+    if (!mTemplateFilePath.isEmpty() && file.open(QIODevice::ReadOnly | QIODevice::Text))
+    {
+        ui->tbTemplate->setPlainText(QString::fromUtf8(file.readAll()));
+        ui->lblFilePath->setText("<a href=\"" + file.fileName() + "\">" + file.fileName() + "</a>");
+        file.close();
+        mEditorStand = QFileInfo(mTemplateFilePath).lastModified();
+    }
+    else
+    {
+        ui->tbTemplate->setPlainText(QStringLiteral(""));
+        mEditorStand = QDateTime();
+    }
+    ui->btnSaveTemplate->setVisible(false);
+}
+
+void DlgEtikett::vorlageNeuLaden(bool automatisch)
+{
+    // Programme wie Inkscape ersetzen die Datei beim Speichern: Beobachtung erneuern
+    dateiBeobachten();
+    if (mTemplateFilePath.isEmpty())
+    {
+        updateTemplateFilePath();
+        updateSvg();
+        return;
+    }
+    if (ui->cbEditMode->isChecked())
+    {
+        const QDateTime stand = QFileInfo(mTemplateFilePath).lastModified();
+        if (stand != mEditorStand)
+        {
+            bool laden = true;
+            if (ui->btnSaveTemplate->isVisible())
+            {
+                laden = QMessageBox::question(this, tr("Vorlage geändert"),
+                                              tr("Die Datei wurde außerhalb geändert (z. B. in Inkscape gespeichert). "
+                                                 "Neu laden und die ungespeicherten Änderungen im Editor verwerfen?")) == QMessageBox::Yes;
+            }
+            if (laden)
+                editorAusDateiLaden();
+            else
+                mEditorStand = stand;   // nicht erneut fragen
+        }
+    }
+    updateSvg();
+    // ein halb geschriebener Stand: kurz darauf noch einmal versuchen
+    if (automatisch && mLadeFehler && mWatcherTimer && mWiederholungen < 3)
+    {
+        ++mWiederholungen;
+        mWatcherTimer->start(1000);
+    }
+    else
+    {
+        mWiederholungen = 0;
+    }
+    bogenAnzeigen();
+}

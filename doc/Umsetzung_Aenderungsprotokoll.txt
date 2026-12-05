@@ -1381,3 +1381,46 @@ Startposition, Warnungen, eigene Bögen); App-Test: Bogen 70 × 36, Startpositio
 Spalte 2 über Neustart erhalten, Testbogen und Druckvorschau mit 20 Etiketten ab Zelle 5
 (nichts gedruckt, Datenbank unverändert, INI zurückgesetzt).
 Hinweis: Übersetzungen (translations/*.ts) sind nicht aktualisiert.
+
+
+Stufe S19b – Etiketten: Platzhalter und Vorlage erstellen                        2026-12-05
+==========================================================================================
+Grundlage: doc/claude/konzept-etiketten.md. Keine Datenbankänderung.
+
+Neuer Bereich "Platzhalter und Vorlage" rechts im Dialog Etikett (unter "Etikettenbogen"):
+  - Liste aller Platzhalter, gruppiert (Bier, Daten, Abfüllen, Nummerierung, eigene Tags),
+    mit dem Wert des gewählten Suds; Bedeutung im Tooltip und unter der Liste. Die erste
+    Spalte zeigt genau den Text, der in Inkscape einzutippen ist, z. B. {{Sud.Alkohol}}.
+  - Haken: kommt in den Entwurf (vorausgewählt: Name, Alkohol, Stammwürze, Bittere, Braudatum).
+  - Doppelklick: im Bearbeitungsmodus (Stift) an der Cursorposition einfügen, sonst in die
+    Zwischenablage kopieren (in Inkscape mit Strg+V einfügen).
+  - "Etikettvorlage erstellen…": Name, Breite/Höhe (vom gewählten Bogen, sonst 70 × 36 mm) und
+    Sicherheitsabstand (4 mm) wählen. Es entsteht ein Entwurf (SVG in mm) mit den angehakten
+    Platzhaltern als Textzeilen und Hilfslinien für den Sicherheitsabstand (werden nicht
+    gedruckt); die Bierfarbe als Farbkreis. Ablage im Etiketten-Ordner, Zuordnung zum Sud.
+    Hinweis, dass der Entwurf noch in Inkscape gestaltet werden muss; Knöpfe "Mit
+    Standardprogramm öffnen" und "Ordner öffnen".
+  - "Hilfe: Inkscape…": warum Inkscape, Schritte vom Entwurf bis zum Druck, Fallstricke
+    (Text mit einem Klick setzen, Platzhalter an einem Stück, Bierfarbe, keine Filter, Bilder
+    einbetten, Schriften).
+  - "Prüfung der Vorlage" (automatisch bei jeder Anzeige): zerteilte Platzhalter, Platzhalter
+    ohne Wert (Tippfehler), Fließtext, Filter/Masken, Platzhalter im style-Attribut, fehlende
+    Bilder, Größe nicht in mm.
+  - Ohne gewählte Vorlage sind Bogen und Platzhalter nutzbar (bisher war der ganze rechte
+    Bereich gesperrt).
+  - Vorlage neu laden: Der Dialog beobachtet die Vorlagendatei; nach dem Speichern in Inkscape
+    aktualisiert sich die Vorschau von selbst (auch im Bearbeitungsmodus, dort mit Rückfrage
+    bei ungespeicherten Änderungen im Editor). "Aktualisieren" liest im Bearbeitungsmodus die
+    geänderte Datei neu ein (vorher wurde nur der alte Editor-Text neu gezeichnet). Kann die
+    Datei nicht geladen werden, steht das unter "Prüfung der Vorlage".
+  - PDF: Jedes Etikett wird als Bild mit 600 dpi eingesetzt. Grund: Die PDF-Ausgabe von Qt
+    (6.11) zieht um gefüllte SVG-Formen eine schwarze Kontur, die nicht in der Vorlage steht
+    (Breite = stroke-width der Form, sonst 1 mm). Nachgezeichnete Grafiken liefen dadurch zu.
+    Der Druck auf den Drucker bleibt Vektor (dort tritt der Fehler nicht auf).
+  - Die Zahlenfelder im Bereich "Etikettenbogen" reagieren nur noch mit Fokus auf das Mausrad
+    (vorher konnte beim Scrollen versehentlich der Druckversatz verstellt werden).
+
+Tests: --rundlauf-etiketten erweitert (Katalog, Entwurf, Prüfung). App-Test: Entwurf 70 × 36
+erstellt, zugeordnet, Vorschau mit Werten, Prüfung "Keine Probleme", Hilfe, Doppelklick
+im Bearbeitungsmodus (nichts gespeichert, Entwurf gelöscht, Datenbank unverändert, INI zurück).
+Hinweis: Übersetzungen (translations/*.ts) sind nicht aktualisiert.

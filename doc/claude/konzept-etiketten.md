@@ -28,7 +28,8 @@ Versandetiketten 70 × 36 mm, 24 je A4 (2400 Etiketten / 100 Blatt) ⇒ 3 Spalte
 - **Testbogen**: druckt nur die Zellränder mit Nummern (auf Normalpapier, gegen das Licht auf den Etikettenbogen legen).
 - **Druckversatz** x/y in mm je Drucker (Einstellungen); PDF nutzt den Versatz des Etikettendruckers.
 
-## S19b – Vorlagen erstellen
+## S19b – Vorlagen erstellen – umgesetzt 05.12.
+Abweichungen: Hilfsrahmen als Inkscape-Führungslinien (werden nicht gedruckt) statt eigener Ebene; Gruppen Bier, Daten, Abfüllen, Nummerierung, eigene Tags (Zutaten folgt mit S19c); leere Fließtext-Reste (wie in den mitgelieferten Vorlagen) werden nicht gemeldet.
 - Platzhalter-Katalog (Gruppen Bier, Brauen, Abfüllen, Zutaten, Nummerierung, eigene Tags) mit Beschreibung und aktuellem Wert des gewählten Suds; anhakbar.
 - „Etikettvorlage erstellen…“: SVG in Etikettengröße (mm, viewBox in mm), Hilfsrahmen Beschnitt/Sicherheitsabstand auf eigener Ebene, angehakte Platzhalter als einfache Textzeilen, Name wählbar, Ablage in `data/Etiketten/`, Zuordnung zum Sud. Hinweis: Entwurf, Gestaltung in Inkscape.
 - Platzhalter per Doppelklick an der Cursorposition einfügen (Editiermodus).
@@ -37,5 +38,5 @@ Versandetiketten 70 × 36 mm, 24 je A4 (2400 Etiketten / 100 Blatt) ⇒ 3 Spalte
 
 ## S19c – Erweiterungen
 - Neue Platzhalter: Abfüllart, Flaschen (Anzahl/Größe aus Abfüllen, soweit vorhanden), Mindesthaltbarkeit (Abfülldatum + einstellbare Monate), Zutatenliste mit Allergenhinweis (Gerste, Weizen u. a. aus Malz-Namen), Bewertung.
-- Mehrere Motive auf einem Bogen: Liste (Vorlage, Anzahl) je Sud, Druck nacheinander im Raster. (Speicherort klären: INI je Sud oder DB – vor Umsetzung abstimmen.)
+- Mehrere Motive auf einem Bogen: Liste (Vorlage, Anzahl) je Sud, Druck nacheinander im Raster. Speicherort: Einstellungen (INI) je Sud – Entscheidung des Anwenders 05.12.
 - QR-Code: zurückgestellt (kein Generator in Qt), auf Nachfrage.

@@ -41,6 +41,7 @@
 #include "biercalc.h"
 #include "kalibrierung.h"
 #include "etikettenbogen.h"
+#include "etikettvorlage.h"
 #include "brauablauf.h"
 #include "brauvorbereitung.h"
 #include "plausibilitaet.h"
@@ -1499,6 +1500,47 @@ static int rundlaufEtiketten(QTextStream& out)
     pruefe(zurueck.size() == 1 && zurueck[0].name == eigen.name && nahe(zurueck[0].abstandHor, 2.5) && zurueck[0].spalten == 3 && zurueck[0].eigen,
            QStringLiteral("JSON hin und zurueck"));
     pruefe(nahe(eigen.position(2).x(), 2.5 + 2 * 72.5), QStringLiteral("Position mit Abstand"));
+
+    // ext-s19b: Etikettvorlage (Katalog, Entwurf, Pruefung) mit kuenstlichem Kontext
+    QVariantMap ctx;
+    ctx[QStringLiteral("Rezept")] = QVariantMap({{"Name", "Hefeweizen"}, {"Kategorie", "Weizen"}, {"Nummer", 4}, {"Reifezeit", "4"}});
+    ctx[QStringLiteral("Sud")] = QVariantMap({{"Alkohol", "5,2"}, {"SW", "12,5"}, {"Bittere", "14"}, {"Farbe", "12"}, {"FarbeRgb", "#e0a040"},
+                                              {"CO2", "6,5"}, {"Menge", "20,0"}, {"Braudatum", "01.11.26"}, {"Abfuelldatum", "15.11.26"}});
+    ctx[QStringLiteral("Fertig")] = QVariantMap({{"ReifAb", "13.12.26"}, {"Abfuellart", "Speise"}});
+    ctx[QStringLiteral("Tags")] = QVariantMap({{"Liste", QVariantMap({{"Brauer", "Christian"}})}, {"ListeGlobal", QVariantMap()}});
+    QList<Etikettvorlage::Platzhalter> kat = Etikettvorlage::katalog();
+    for (const Etikettvorlage::Platzhalter& p : std::as_const(kat))
+        pruefe(p.pfad == QStringLiteral("n") || p.pfad == QStringLiteral("N") || Etikettvorlage::wert(ctx, p.pfad).isValid(),
+               QStringLiteral("Katalogpfad im Kontext: ") + p.pfad);
+    const QList<Etikettvorlage::Platzhalter> tags = Etikettvorlage::eigeneTags(ctx);
+    pruefe(tags.size() == 1 && tags[0].pfad == QStringLiteral("Tags.Liste.Brauer") && Etikettvorlage::wert(ctx, tags[0].pfad).toString() == QStringLiteral("Christian"),
+           QStringLiteral("eigene Tags"));
+    pruefe(!Etikettvorlage::wert(ctx, QStringLiteral("Sud.Gibtsnicht")).isValid(), QStringLiteral("unbekannter Pfad"));
+    kat.append(tags);
+    const QString svg = Etikettvorlage::svgErzeugen(kat, 70.0, 36.0, 4.0);
+    pruefe(svg.contains(QStringLiteral("viewBox=\"0 0 70.00 36.00\"")) && svg.contains(QStringLiteral("width=\"70.00mm\"")), QStringLiteral("Entwurf in mm"));
+    pruefe(svg.contains(QStringLiteral("{{Sud.Alkohol}}")) && svg.contains(QStringLiteral("fill=\"{{Sud.FarbeRgb}}\"")) && svg.contains(QStringLiteral("{{n}}"))
+               && svg.contains(QStringLiteral("{{Tags.Liste.Brauer}}")), QStringLiteral("Entwurf enthaelt Platzhalter"));
+    pruefe(svg.count(QStringLiteral("sodipodi:guide")) == 4 && !svg.contains(QStringLiteral("flowRoot")), QStringLiteral("Entwurf: Fuehrungslinien, kein Fliesstext"));
+    const QList<Etikettvorlage::Befund> ok = Etikettvorlage::pruefen(svg, ctx);
+    pruefe(ok.isEmpty(), QStringLiteral("Entwurf ohne Befund"));
+    for (const Etikettvorlage::Befund& b : ok)
+        out << "  Befund Entwurf: " << b.text << "\n";
+    auto anzahl = [](const QList<Etikettvorlage::Befund>& l, bool fehlerArt) {
+        int n = 0;
+        for (const Etikettvorlage::Befund& b : l)
+            n += b.fehler == fehlerArt ? 1 : 0;
+        return n;
+    };
+    const QString kaputt = QStringLiteral("<svg viewBox=\"0 0 70 36\" width=\"70mm\"><text><tspan>{{Sud.Alk</tspan><tspan>ohol}}</tspan></text>"
+                                          "<text>{{Sud.Alkhol}}</text><flowRoot><flowPara>x</flowPara></flowRoot><flowRoot><flowRegion><rect/></flowRegion><flowPara/></flowRoot>"
+                                          "<rect style=\"fill:{{Sud.FarbeRgb}}\" filter=\"url(#f)\"/>"
+                                          "<text>{{#Sud.Abfuelldatum}}am {{Sud.Abfuelldatum}}{{/Sud.Abfuelldatum}} {{n}}/{{N}}</text></svg>");
+    const QList<Etikettvorlage::Befund> bef = Etikettvorlage::pruefen(kaputt, ctx);
+    for (const Etikettvorlage::Befund& b : bef)
+        out << "  Befund " << (b.fehler ? "Fehler" : "Hinweis") << ": " << b.text << "\n";
+    // Fehler: zerteilt (Anfang + Rest), Fliesstext; Hinweise: unbekannt, Filter, style
+    pruefe(anzahl(bef, true) == 3 && anzahl(bef, false) == 3, QStringLiteral("Pruefung findet Fallstricke"));
     out << (fehler == 0 ? "Rundlauf Etiketten OK\n" : "Rundlauf Etiketten FEHLER\n");
     return fehler;
 }

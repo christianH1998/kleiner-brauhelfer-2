@@ -5,6 +5,8 @@
 #include "dlgabstract.h"
 #include "helper/htmlhighlighter.h"
 #include "etikettenbogen.h"
+#include <QSet>
+#include <QDateTime>
 
 namespace Ui {
 class DlgEtikett;
@@ -20,6 +22,10 @@ class QDoubleSpinBox;
 class QLabel;
 class QPushButton;
 class QSpinBox;
+class QTreeWidget;
+class QFileSystemWatcher;
+class QTimer;
+class QTreeWidgetItem;
 class QVBoxLayout;
 
 class DlgEtikett : public DlgAbstract
@@ -84,6 +90,8 @@ private:
     void savePageLayout(const QPrinter *printer);
     // ext-s19a: Druck im Bogenraster ab Papierkante (bzw. Testbogen nur mit Zellraendern)
     void druckenImRaster(QPrinter *printer);
+    bool alsBild(const QPrinter *printer) const;
+    static double bildFaktor(double pxProMm);
     void nachDruckFragen(int anzahl);
   #endif
     // ext-s19a: Etikettenbogen (Raster, Startposition, Druckversatz)
@@ -103,6 +111,17 @@ private:
     void startSetzen(int index);
     QString druckerName() const;
     QPointF versatz() const;
+    // ext-s19b: Platzhalter-Katalog, Entwurf einer Vorlage, Vorlagenpruefung, Inkscape-Hilfe
+    void vorlageAufbauen(QVBoxLayout *layout);
+    void platzhalterAktualisieren();
+    void platzhalterDoppelklick(QTreeWidgetItem *item);
+    void vorlageErstellen();
+    void vorlagePruefen();
+    void inkscapeHilfe();
+    // Vorlage neu laden, wenn die Datei geaendert wurde (z. B. in Inkscape gespeichert)
+    void vorlageNeuLaden(bool automatisch);
+    void dateiBeobachten();
+    void editorAusDateiLaden();
 
 private:
     Ui::DlgEtikett *ui;
@@ -132,6 +151,16 @@ private:
     QDoubleSpinBox *mSbVersatzY = nullptr;
     QLabel *mLblVersatz = nullptr;
     QLabel *mLblBogenInfo = nullptr;
+    QTreeWidget *mTreePlatzhalter = nullptr;
+    QLabel *mLblPlatzhalter = nullptr;
+    QLabel *mLblPruefung = nullptr;
+    QSet<QString> mPlatzhalterAuswahl;
+    bool mPlatzhalterAuswahlInit = false;
+    QFileSystemWatcher *mWatcher = nullptr;
+    QTimer *mWatcherTimer = nullptr;
+    QDateTime mEditorStand;     // Aenderungszeit der Datei beim Laden in den Editor
+    bool mLadeFehler = false;
+    int mWiederholungen = 0;
 };
 
 #endif // DLGETIKETT_H
