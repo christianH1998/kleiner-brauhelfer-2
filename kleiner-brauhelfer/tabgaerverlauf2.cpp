@@ -40,8 +40,8 @@ void TabGaerverlauf2::setup(SudObject *sud)
     table->setModel(mSud->modelNachgaerverlauf());
     table->appendCol({ModelNachgaerverlauf::ColZeitstempel, true, false, 150, new DateTimeDelegate(false, false, table)});
     table->appendCol({ModelNachgaerverlauf::ColTage, true, true, 100, new SpinBoxDelegate(table)});
-    table->appendCol({ModelNachgaerverlauf::ColDruck, true, false, 100, new DoubleSpinBoxDelegate(2, 0.0, 10.0, 0.1, false, table)});
-    table->appendCol({ModelNachgaerverlauf::ColTemp, true, false, 100, new DoubleSpinBoxDelegate(1, -20.0, 100.0, 0.1, false, table)});
+    table->appendCol({ModelNachgaerverlauf::ColDruck, true, false, 100, (new DoubleSpinBoxDelegate(2, 0.0, 10.0, 0.1, false, table))->setPlausibel(Plausibilitaet::druck())});
+    table->appendCol({ModelNachgaerverlauf::ColTemp, true, false, 100, (new DoubleSpinBoxDelegate(1, -20.0, 100.0, 0.1, false, table))->setPlausibel(Plausibilitaet::temperaturGaerung())});
     table->appendCol({ModelNachgaerverlauf::ColCO2, true, false, 100, new DoubleSpinBoxDelegate(1, table)});
     table->appendCol({ModelNachgaerverlauf::ColBemerkung, true, true, -1, new TextDelegate(table)});
     table->build();

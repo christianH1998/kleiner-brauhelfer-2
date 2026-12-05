@@ -16,6 +16,7 @@
 #include "dialogs/dlgrestextrakt.h"
 #include "dialogs/dlgrohstoffeabziehen.h"
 #include "widgets/widgetdecorator.h"
+#include "plausibel.h"
 
 extern Settings* gSettings;
 
@@ -43,7 +44,7 @@ void TabGaerverlauf1::setup(SudObject *sud)
     table->appendCol({ModelSchnellgaerverlauf::ColZeitstempel, true, false, 150, new DateTimeDelegate(false, false, table)});
     table->appendCol({ModelSchnellgaerverlauf::ColTage, true, true, 100, new SpinBoxDelegate(table)});
     table->appendCol({ModelSchnellgaerverlauf::ColRestextrakt, true, false, 100, new RestextraktDelegate(false, table)});
-    table->appendCol({ModelSchnellgaerverlauf::ColTemp, true, false, 100, new DoubleSpinBoxDelegate(1, -20.0, 100.0, 0.1, false, table)});
+    table->appendCol({ModelSchnellgaerverlauf::ColTemp, true, false, 100, (new DoubleSpinBoxDelegate(1, -20.0, 100.0, 0.1, false, table))->setPlausibel(Plausibilitaet::temperaturGaerung())});
     table->appendCol({ModelSchnellgaerverlauf::ColAlc, true, false, 100, new DoubleSpinBoxDelegate(1, table)});
     table->appendCol({ModelSchnellgaerverlauf::ColsEVG, true, true, 100, new DoubleSpinBoxDelegate(1, table)});
     table->appendCol({ModelSchnellgaerverlauf::ColtEVG, true, true, 100, new DoubleSpinBoxDelegate(1, table)});
@@ -59,7 +60,7 @@ void TabGaerverlauf1::setup(SudObject *sud)
     table->appendCol({ModelHauptgaerverlauf::ColZeitstempel, true, false, 150, new DateTimeDelegate(false, false, table)});
     table->appendCol({ModelHauptgaerverlauf::ColTage, true, true, 100, new SpinBoxDelegate(table)});
     table->appendCol({ModelHauptgaerverlauf::ColRestextrakt, true, false, 100, new RestextraktDelegate(true, table)});
-    table->appendCol({ModelHauptgaerverlauf::ColTemp, true, false, 100, new DoubleSpinBoxDelegate(1, -20.0, 100.0, 0.1, false, table)});
+    table->appendCol({ModelHauptgaerverlauf::ColTemp, true, false, 100, (new DoubleSpinBoxDelegate(1, -20.0, 100.0, 0.1, false, table))->setPlausibel(Plausibilitaet::temperaturGaerung())});
     table->appendCol({ModelHauptgaerverlauf::ColAlc, true, false, 100, new DoubleSpinBoxDelegate(1, table)});
     table->appendCol({ModelHauptgaerverlauf::ColsEVG, true, true, 100, new DoubleSpinBoxDelegate(1, table)});
     table->appendCol({ModelHauptgaerverlauf::ColtEVG, true, true, 100, new DoubleSpinBoxDelegate(1, table)});
@@ -358,13 +359,28 @@ void TabGaerverlauf1::diagram_selectionChangedHauptgaerverlauf(int index)
     ui->tableWidget_Hauptgaerverlauf->selectRow(index);
 }
 
+// Plausibilitaet (ext-s18b): Dialog erneut zeigen, solange der Anwender korrigieren moechte
+bool TabGaerverlauf1::restextraktPlausibel(DlgRestextrakt &dlg)
+{
+    while (dlg.exec() == QDialog::Accepted)
+    {
+        QStringList z;
+        z << Plausibilitaet::pruefe(Plausibilitaet::restextrakt(), dlg.value(), tr("Restextrakt"))
+          << Plausibilitaet::pruefe(Plausibilitaet::temperaturGaerung(), dlg.temperatur(), tr("Temperatur"));
+        z.removeAll(QString());
+        if (Plausibel::bestaetigen(this, z))
+            return true;
+    }
+    return false;
+}
+
 void TabGaerverlauf1::on_btnAddSchnellgaerMessung_clicked()
 {
     ProxyModel *model = mSud->modelSchnellgaerverlauf();
     double re = model->data(model->rowCount() - 1, ModelSchnellgaerverlauf::ColRestextrakt).toDouble();
     double temp = model->data(model->rowCount() - 1, ModelSchnellgaerverlauf::ColTemp).toDouble();
     DlgRestextrakt dlg(re, mSud->getSWIst(), temp, QDateTime::currentDateTime(), this);
-    if (dlg.exec() == QDialog::Accepted)
+    if (restextraktPlausibel(dlg))
     {
         QMap<int, QVariant> values({{ModelSchnellgaerverlauf::ColSudID, mSud->id()},
                                     {ModelSchnellgaerverlauf::ColZeitstempel, dlg.datum()},
@@ -408,7 +424,7 @@ void TabGaerverlauf1::on_btnAddHauptgaerMessung_clicked()
     double re = model->data(model->rowCount() - 1, ModelHauptgaerverlauf::ColRestextrakt).toDouble();
     double temp = model->data(model->rowCount() - 1, ModelHauptgaerverlauf::ColTemp).toDouble();
     DlgRestextrakt dlg(re, mSud->getSWIst(), temp, QDateTime::currentDateTime(), this);
-    if (dlg.exec() == QDialog::Accepted)
+    if (restextraktPlausibel(dlg))
     {
         QMap<int, QVariant> values({{ModelHauptgaerverlauf::ColSudID, mSud->id()},
                                     {ModelHauptgaerverlauf::ColZeitstempel, dlg.datum()},

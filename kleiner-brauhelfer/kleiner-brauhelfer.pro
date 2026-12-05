@@ -38,6 +38,7 @@ SOURCES += \
     main.cpp \
     mainwindow.cpp \
     settings.cpp \
+    plausibel.cpp \
     tababfuellen.cpp \
     tabbraudaten.cpp \
     tabgaerverlauf1.cpp \
@@ -65,6 +66,7 @@ SOURCES += \
     dialogs/dlgausruestung.cpp \
     dialogs/dlggeraet.cpp \
     dialogs/dlgstueckliste.cpp \
+    dialogs/dlgbrauvorbereitung.cpp \
     dialogs/dlgbewertungen.cpp \
     dialogs/dlgbrauprotokoll.cpp \
     dialogs/dlgbraumodus.cpp \
@@ -154,6 +156,7 @@ HEADERS += \
     definitionen.h \
     mainwindow.h \
     settings.h \
+    plausibel.h \
     tababfuellen.h \
     tabbraudaten.h \
     tabgaerverlauf1.h \
@@ -181,6 +184,7 @@ HEADERS += \
     dialogs/dlgausruestung.h \
     dialogs/dlggeraet.h \
     dialogs/dlgstueckliste.h \
+    dialogs/dlgbrauvorbereitung.h \
     dialogs/dlgbewertungen.h \
     dialogs/dlgbrauprotokoll.h \
     dialogs/dlgbraumodus.h \

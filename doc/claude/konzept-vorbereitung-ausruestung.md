@@ -65,7 +65,8 @@ Spalten-Enums (`ModelGeraete`, `ModelAusruestung`, neues `ModelSudGeraete`), `da
 - Tabelle Geräte mit den neuen Spalten. Je nach Art werden nur die passenden Felder angezeigt (Behälter: Volumen/Maße/Material, Heizquelle: Leistung/Wirkungsgrad).
 - Knopf „Stückliste“: druckbare Übersicht.
 
-### 3.2 Braumodus-Startseite(n) (S18b)
+### 3.2 Braumodus-Startseite(n) (S18b) – umgesetzt 05.12.
+Umsetzung als eigener Dialog mit drei Reitern (`DlgBrauvorbereitung`), Logik im Core (`Brauvorbereitung`). Die Verknüpfung „Abgehakt ⇒ Nebenaufgabe erledigt“ gilt für k = 1, 2, 3, 6, 8; die Ablösung der festen Reinigungsaufgaben durch Aufgaben je Gerät folgt mit S18c.
 Vor Schritt 1 gibt es eine Startseite mit drei Reitern. So bleibt sie auch im Vollbild übersichtlich.
 1. **Übersicht**
    - Anlage (Auswahl), Kurzbeschreibung, Knopf „Stückliste“
@@ -203,6 +204,7 @@ Reinigung: Eine Aufgabe je verwendetem Gerät, sobald es frei ist (Einstellung �
   - Für spätere konische Behälter trotzdem `DurchmesserOben`/`DurchmesserUnten` vorsehen (unten leer = Zylinder).
 - Hitzefestigkeit PP 100 °C ⇒ Ausschlagen ohne Whirlpoolruhe ist unkritisch. Die Warnung greift nur bei HDPE-Behältern.
 
-## 11 Plausibilitätsprüfung (Anwender 05.12., mit S18b)
+## 11 Plausibilitätsprüfung (Anwender 05.12., mit S18b) – umgesetzt in S18b
+Bereiche und Prüfstellen: siehe `braumeister-spezifikation.md` 7.2 (Tabelle) und `Plausibilitaet` im Core.
 - Eingaben bekommen Wertebereiche gegen Tippfehler: Umgebungs-/Außentemperatur −30 … 45 °C, Würze-/Kesseltemperatur 0 … 100 °C, dazu sinnvolle Grenzen für Mengen, Stammwürze, Zeiten, Leistungen und Behältermaße.
 - Außerhalb des Bereichs: Meldung mit Rückfrage „Ist der Wert wirklich richtig?“ (übernehmen oder korrigieren), kein hartes Sperren.

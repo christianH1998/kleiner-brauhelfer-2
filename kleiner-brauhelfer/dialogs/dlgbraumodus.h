@@ -60,6 +60,8 @@ private slots:
     void vollbildUmschalten();
     void manuelleMessung();
     void neuBeginnen();
+    // Startseite (ext-s18b): Uebersicht, Geraete je Brauschritt, Checkliste
+    void vorbereitungZeigen();
 
 private:
     struct Karte
@@ -164,6 +166,7 @@ private:
     QLabel *mLblSud;
     QLabel *mLblBrautag;
     QToolButton *mBtnEinstellungen;
+    QToolButton *mBtnVorbereitung = nullptr;
     QFrame *mRahmen;
     QLabel *mLblPhase;
     QLabel *mLblTitel;

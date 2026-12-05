@@ -60,3 +60,6 @@ Optionen:
   Ab S07 kbh-dump mit `--migrate` aufrufen, solange die Testdatenbank noch Version 2009 hat. Migriert wird nur die Kopie, die Datei bleibt unverändert.
 
   Hefen: Braupartners Trockenhefe og und ug, dazu Hefegaben für alle Sude. Hopfen überall im Modus „Keine“, also Mengen fest.
+
+### `--rundlauf-vorbereitung` (ext-s18b)
+Legt im Speicher eine Testanlage (Ein-Topf, ohne Kühler, Topf, Läuterhexe, 4 × Eimer 30 L PP, HDPE-Eimer 20 L bis 70 °C, Gasbrenner, 2 × Tauchsieder) an, ordnet ihr einen Sud zu und prüft: Gärbehälter = ⌈Anstellmenge / 24 L⌉, vorbereitete Eimer = Maximum aus Gärung und Zwischenbehälter, Warnung Hitzefestigkeit und zu wenig Behälter, Checkliste mit Nebenaufgaben 1/2/3/6/8, Speichern/Laden der Zuordnung (`SudGeraete`), Codes der eigenen Checklistenpunkte; außerdem die Wertebereiche der Plausibilitätsprüfung. Nichts wird gespeichert. Exit 0 = OK.

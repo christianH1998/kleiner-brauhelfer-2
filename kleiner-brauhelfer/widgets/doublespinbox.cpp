@@ -2,6 +2,7 @@
 #include <QGuiApplication>
 #include "widgetdecorator.h"
 #include "settings.h"
+#include "plausibel.h"
 
 extern Settings *gSettings;
 
@@ -9,13 +10,64 @@ DoubleSpinBox::DoubleSpinBox(QWidget *parent) :
     QDoubleSpinBox(parent),
     mError(false),
     mErrorLimitMin(std::numeric_limits<double>::lowest()),
-    mErrorLimitMax(std::numeric_limits<double>::max())
+    mErrorLimitMax(std::numeric_limits<double>::max()),
+    mPlausibelStart(0.0),
+    mPlausibelFrage(false)
 {
     setFocusPolicy(Qt::StrongFocus);
     setAlignment(Qt::AlignCenter);
     setMinimum(0);
     setMaximum(999999);
     connect(this, &QDoubleSpinBox::valueChanged, this, &DoubleSpinBox::updatePalette);
+    connect(this, &QDoubleSpinBox::editingFinished, this, &DoubleSpinBox::plausibelPruefen);
+}
+
+void DoubleSpinBox::setPlausibel(const Plausibilitaet::Bereich &bereich, const QString &name)
+{
+    mPlausibel = bereich;
+    mPlausibelName = name;
+}
+
+Plausibilitaet::Bereich DoubleSpinBox::plausibelBereich() const
+{
+    return mPlausibel;
+}
+
+void DoubleSpinBox::focusInEvent(QFocusEvent *event)
+{
+    if (!mPlausibelFrage)
+        mPlausibelStart = value();
+    QDoubleSpinBox::focusInEvent(event);
+}
+
+void DoubleSpinBox::plausibelPruefen()
+{
+    if (mPlausibelFrage || isReadOnly() || !isEnabled())
+        return;
+    const double w = value();
+    if (w == mPlausibelStart)
+        return;
+    const Plausibilitaet::Bereich b = plausibelBereich();
+    if (!b.gueltig())
+        return;
+    const QString name = mPlausibelName.isEmpty() ? Plausibel::feldName(this) : mPlausibelName;
+    const QString zeile = Plausibilitaet::pruefe(b, w, name);
+    if (zeile.isEmpty())
+    {
+        mPlausibelStart = w;
+        return;
+    }
+    mPlausibelFrage = true;
+    if (Plausibel::bestaetigen(window(), QStringList{zeile}))
+    {
+        mPlausibelStart = w;
+    }
+    else
+    {
+        setFocus(Qt::OtherFocusReason);
+        selectAll();
+    }
+    mPlausibelFrage = false;
 }
 
 QSize DoubleSpinBox::sizeHint() const

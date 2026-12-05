@@ -6,6 +6,7 @@
 #include "settings.h"
 
 class SudObject;
+class DlgRestextrakt;
 
 namespace Ui {
 class TabGaerverlauf1;
@@ -57,6 +58,7 @@ private slots:
     void on_btnGaerungEwzEntnehmen_clicked();
 
 private:
+    bool restextraktPlausibel(DlgRestextrakt &dlg);
     Ui::TabGaerverlauf1 *ui;
     SudObject *mSud;
     QByteArray mDefaultSplitterState;

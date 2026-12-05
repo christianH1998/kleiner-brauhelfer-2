@@ -16,6 +16,7 @@ public:
     int column() const;
     void updateValue();
 protected:
+    Plausibilitaet::Bereich plausibelBereich() const Q_DECL_OVERRIDE;
     void focusInEvent(QFocusEvent *event) Q_DECL_OVERRIDE;
 private slots:
     void on_valueChanged(int val);

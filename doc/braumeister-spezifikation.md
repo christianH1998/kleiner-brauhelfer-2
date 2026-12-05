@@ -379,6 +379,26 @@ Alle Aufgaben lassen sich einzeln abschalten, die Dauer ist einstellbar. Eigene 
 
 Beispiel: siehe 11.3.
 
+### 5.7 Startseite „Brautag vorbereiten“
+Erscheint vor Schritt 1, solange für den Sud noch kein Schritt protokolliert ist; danach jederzeit über „Vorbereitung“ erreichbar (Anlage dann nicht mehr wählbar). Drei Reiter:
+
+1. **Übersicht:** Anlage (Auswahl; eine Änderung rechnet das Rezept mit der neuen Anlage und erzeugt den Ablauf neu), Kurzbeschreibung, Verfahren, Kühlung, Knopf „Stückliste“. Rezeptkennzahlen: Anstellmenge, Stammwürze, IBU, Farbe, Schüttung, Hauptguss (mit „x L bei y °C einmaischen“), Nachguss (L, °C), Pfannevollwürze, Kochdauer, Hopfengaben (Name, g, Zeitpunkt), Hefe. Zeitplan bei Beginn jetzt: Läutern ab, Kochen ab, Kühlen ab, Ende (ggf. „morgen hh:mm“); ohne Kühler der Hinweis, dass meist am Folgetag angestellt wird. Behälterbedarf (siehe unten).
+2. **Geräte je Brauschritt:** Tabelle aller Geräte der Anlage mit „vorhanden“, „einsetzen“ (0 = nicht) und einem Haken je Brauschritt. Vorschlag aus dem Standard-Einsatz; Zwischenbehälter nur beim Verfahren Ein-Topf mit Läutereinsatz. Knöpfe „Vorschlag wiederherstellen“ und „Behälterzahl nach Bedarf“.
+3. **Checkliste vor Schritt 1:** aus der Zuordnung erzeugt; Haken werden sofort protokolliert.
+
+**Behälterbedarf** je Rolle (Gärung: Soll-Anstellmenge mit Füllgrad Gärung; Zwischenbehälter: Pfannevollwürze mit Füllgrad Umfüllen):
+- nutzbares Volumen je Behälter V_n = Nennvolumen · Füllgrad (Nennvolumen leer ⇒ aus den Maßen)
+- Behälter der Rolle nach V_n absteigend: n_i = min(vorhanden_i, ⌈Rest / V_n,i⌉), Rest −= n_i · V_n,i
+- bleibt ein Rest, zählen weitere Behälter in der Größe des größten als „benötigt“ (Warnung)
+- vorbereitet wird je Gerät das Maximum der Rollen (derselbe Eimer dient erst als Zwischenbehälter, dann zur Gärung)
+- Beispiel: 20 L Anstellwürze, 25,6 L Pfannevollwürze, 4 × Eimer 30 L (80 % / 90 %) ⇒ Gärung 1 (≤ 24 L), Zwischenbehälter 1 (≤ 27 L), vorbereiten 1.
+
+**Warnungen:** Anlage ohne Geräte; zu wenig Gär- oder Zwischenbehälter; Hitzefestigkeit (Zwischenbehälter: Läuterwürze ≈ Nachgusstemperatur − 3 K; Gärbehälter ohne Kühler: Temperatur am Ende der Whirlpoolruhe aus dem Abkühlmodell 4.8, ohne Whirlpool 98 °C) gegen „hitzefest bis“; Pfannevollwürze größer als die maximale Füllmenge der Sudpfanne; kein Topf bzw. keine Heizquelle zum Kochen eingeplant.
+
+**Checkliste** (Reihenfolge; in Klammern die Nebenaufgabe k, die damit erledigt ist):
+Schüttung abwiegen (1) · Hopfen und weitere Zutaten abwiegen (2) · Brauwasser Hauptguss/Nachguss bereitstellen · je eingesetztem Gerät: Topf „sauber bereitstellen“ bzw. „reinigen (≈ x min) und desinfizieren“, Läutereinsatz „einsetzen/vorbereiten“ (3), Behälter „n × … reinigen und desinfizieren (Läuterwürze, Gärung)“ (8, wenn Gärung), Gasbrenner „aufstellen, anschließen, Gasvorrat prüfen“, Tauchsieder/Platte „bereitlegen, Steckdosen/Absicherung prüfen (x kW gesamt)“, Kühler „Wasseranschluss prüfen“, Messgerät „bereitlegen, ggf. kalibrieren“ (6) · ohne erfasstes Messgerät: „Messgeräte bereitlegen“ (6).
+Ein Haken auf einem Punkt mit Nebenaufgabe quittiert diese (Code 400 + k); sie erscheint im Ablauf nicht mehr. Eigene Punkte: Code 500 + n mit dem Text als Bemerkung.
+
 ## 6 Ablaufmodell
 
 ### 6.1 Zustände eines Schritts
@@ -489,6 +509,7 @@ Ein Messwert ist eine Zeile:
 | 200 + n | Hopfengabe n |
 | 300 + n | weitere Zutat n |
 | 400 + k | Nebenaufgabe k (Zubrühwasser je Maischzeile n: k = 50 + n) |
+| 500 + n | abgehakter Punkt der Checkliste auf der Startseite (Bemerkung = Text des Punkts, n = erster freier Code) |
 | 1000 + 10·n + t | Dekoktion in Maischzeile n, Teilschritt t (1 Zwischenrast aufheizen, 2 Zwischenrast, 3 Teilmaische aufheizen, 4 Teilmaische kochen) |
 
 **Größen-Codes:**
@@ -508,6 +529,38 @@ Ein Messwert ist eine Zeile:
 Gaben und Nebenaufgaben werden mit Größe 9 quittiert, der Wert ist dann die Uhrzeit der Erledigung.
 
 Bei Beginn-Zeilen (Größe 8/9) hält der **Sollwert** die Verlängerung des Schritts in Minuten (Rast +5 min, Jodprobe +10 min). Die Verlängerung ist damit dauerhaft gespeichert, übersteht einen Neustart und lässt den Beginn unverändert.
+
+### 7.1 Eingesetzte Geräte je Sud
+Beim Bestätigen der Startseite (5.7) wird je Gerät der Anlage gespeichert: Gerät, Brauschritte (Menge), Anzahl. Ohne Einträge gilt der Vorschlag aus dem Standard-Einsatz. Beim Teilen eines Suds wird die Zuordnung übernommen, beim Kopieren nicht.
+
+### 7.2 Plausibilitätsprüfung von Eingaben
+Jede Eingabe (Messwert, Rezept-/Braudatenfeld, Gerät) wird gegen einen üblichen Bereich geprüft. Außerhalb erscheint eine Rückfrage „Ungewöhnlicher Wert – vielleicht ein Tippfehler? … Ist der Wert wirklich richtig?“ mit **Übernehmen** und **Korrigieren** (Vorgabe Korrigieren, damit Enter den Tippfehler nicht übernimmt). Es wird nie gesperrt.
+
+| Größe | Bereich | Zusatz |
+|---|---|---|
+| Außentemperatur | −30 … 45 °C | |
+| Wasser-/Maische-/Würzetemperatur (Hauptguss, Nachguss, Rasten, Kochen, Whirlpool, Kontrollmessungen) | 0 … 100 °C | |
+| Anstell-, Gär-, Lager-, Jungbier-, Karbonisierungstemperatur | −5 … 40 °C | |
+| Volumen | 0,1 L … größtes Gefäß der Anlage + 10 % (ohne Angabe 500 L) | Abweichung > 30 % vom Sollwert |
+| Extrakt/Stammwürze | 0 … 35 °P | Abweichung > 4 °P vom Sollwert |
+| Restextrakt (Abfüllen, Gärverlauf) | −2 … 25 °P | |
+| Masse (Schüttung) | 0,01 … 100 kg | Abweichung > 20 % vom Sollwert |
+| Aufheizdauer | 0 … 240 min | |
+| Rast, Läuterruhe, Dekoktions-Teilschritte | 0 … 180 min | |
+| Whirlpool | 0 … 120 min | |
+| Kühlen (inkl. Abkühlen ohne Kühler) | 0 … 2880 min | |
+| Läutern, Kochen, sonstige Dauer | 0 … 300 min | |
+| pH | 4,0 … 7,0 | |
+| Sudhausausbeute | 30 … 95 % | |
+| Verdampfungsrate | 0 … 15 L/h | |
+| Vergärungsgrad | 40 … 100 % | |
+| Kochdauer (Rezept) | 0 … 240 min | |
+| CO₂-Gehalt / Druck | 0 … 10 g/L / 0 … 6 bar | |
+| Gerät: Volumen / Durchmesser / Höhe | 0,5 … 500 L / 5 … 150 cm / 5 … 200 cm | |
+| Heizquelle: Leistung / Wirkungsgrad | 0,1 … 20 kW / 10 … 100 % | |
+| effektive Heizleistung der Anlage | 0,5 … 20 kW | |
+
+Mehrere auffällige Werte eines Schritts werden in einer Rückfrage gesammelt; „Korrigieren“ setzt den Cursor in das erste auffällige Feld.
 
 ## 8 Schätzungen am Brautag
 - **Aufheizzeit nach Rate:** t = (T_Ziel − T_Start) / Rate, gerundet auf ganze Minuten, 0 bei Abkühlen. Beispiel: 12 → 60,8 °C bei 1 K/min = 49 min.
@@ -682,6 +735,7 @@ Ungeprüfte Annahmen, vor einer Veröffentlichung mit Fachliteratur abzugleichen
 | 2026-11-29 | 0.2 | Erkenntnisse aus der Referenzumsetzung S16a (siehe 13.1) |
 | 2026-11-29 | 0.3 | Erinnerungen, Verlängerung, Jodprobe, Vollbild/Standby aus S16b (siehe 13.2) |
 | 2026-12-04 | 0.5 | Abschließender Anwendertest: erste Rastkontrolle nach eingestelltem Abstand, Werte nach „Zurück“ (auch übernommene Sollwerte) wieder im Feld, lauter Weckton bis zur Quittung, Countdown-Schritte enden nur per bewusstem Tippen, Liste der eingetragenen Werte, eigener Messton |
+| 2026-12-05 | 0.6 | Startseite „Brautag vorbereiten“ (5.7), eingesetzte Geräte je Sud (7.1), Plausibilitätsprüfung aller Eingaben (7.2), Code 500 + n |
 | 2026-11-29 | 0.4 | Anwendertest: Läuterruhe 30 min, Farbmalz in der Läuterruhe, Nachguss-Warmwasser erst in der Läuterruhe, Abwiegelisten und Hopfen-Stückelung (4.10), Messknopf und Anzeige der nächsten Kontrolle, frühes Kochende (siehe 13.3) |
 
 ### 13.1 Erkenntnisse aus der Referenzumsetzung (S16a)

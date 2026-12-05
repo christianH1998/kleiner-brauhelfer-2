@@ -59,6 +59,8 @@ SOURCES += \
     modelmesswerte.cpp \
     modelausruestunghistorie.cpp \
     modelsudgeraete.cpp \
+    plausibilitaet.cpp \
+    brauvorbereitung.cpp \
     kalibrierung.cpp \
     brauablauf.cpp \
     datenbankexport.cpp \
@@ -100,6 +102,8 @@ HEADERS += \
     modelmesswerte.h \
     modelausruestunghistorie.h \
     modelsudgeraete.h \
+    plausibilitaet.h \
+    brauvorbereitung.h \
     kalibrierung.h \
     brauablauf.h \
     datenbankexport.h \

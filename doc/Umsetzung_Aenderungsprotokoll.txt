@@ -1230,3 +1230,57 @@ Tests: Build ohne Fehler; Regression gegen den Stand vor S18a ohne Abweichung (n
 Felder); alle Rundlauftests und der Braumodus-Ablauf unverändert; neuer Test
 --rundlauf-geraete; Export 2009 geprüft (Schema wie Original, Original-Core öffnet die
 Kopie).
+
+
+Stufe S18b – Startseite des Braumodus und Plausibilitätsprüfung                2026-12-05
+==========================================================================================
+Grundlage: Konzept doc/claude/konzept-vorbereitung-ausruestung.md (Abschnitt 3.2 und 11).
+Keine Datenbankänderung (Version bleibt 2014).
+
+Startseite "Brautag vorbereiten" (Braumodus):
+  - Öffnet sich beim Start des Braumodus, solange für den Sud noch kein Schritt
+    protokolliert ist. Später jederzeit über den Knopf "Vorbereitung" in der Kopfzeile.
+  - Reiter "Übersicht": Brauanlage wählbar (nur vor dem ersten Schritt; das Rezept wird mit
+    der Anlage neu gerechnet), Kurzbeschreibung, Verfahren, Kühlung, Knopf "Stückliste…";
+    Rezeptkennzahlen (Anstellmenge, Stammwürze, IBU, Farbe, Schüttung, Hauptguss mit
+    Einmaischtemperatur, Nachguss mit Temperatur, Pfannevollwürze, Kochdauer, Hopfen,
+    Hefe); Zeitplan bei Beginn jetzt (Läutern, Kochen, Kühlen, Ende); Behälterbedarf.
+  - Reiter "Geräte je Brauschritt": alle Geräte der Anlage mit vorhanden/einsetzen und
+    einem Haken je Brauschritt. Vorschlag aus dem Standard-Einsatz der Geräte. Die Zahl der
+    Gär- und Zwischenbehälter wird aus Anstell- bzw. Pfannevollwürze und den Füllgraden
+    der Anlage vorgeschlagen (z. B. 20 L Anstellwürze, Eimer 30 L bei 80 % ⇒ 1 Eimer).
+    Zwischenbehälter nur beim Verfahren "Ein Topf mit Läutereinsatz".
+  - Warnungen unten (immer sichtbar): zu wenig Behälter, Hitzefestigkeit (Läuterwürze bzw.
+    Ausschlagen ohne Kühler), Sudpfanne zu voll, kein Topf/keine Heizquelle zum Kochen.
+    Werden weniger Behälter eingeplant als nötig, nennt die Warnung benötigt/eingeplant/
+    vorhanden ("Zu wenig Gärbehälter eingeplant: 2 benötigt, 1 eingeplant (4 vorhanden)"),
+    und der Behältertext endet mit "– reicht nicht, 2 benötigt".
+  - Reiter "Checkliste vor Schritt 1": aus den eingesetzten Geräten erzeugt (abwiegen,
+    Brauwasser, Topf, Läuterhexe einsetzen, Eimer reinigen/desinfizieren, Gasbrenner
+    anschließen, Tauchsieder/Absicherung, Messgeräte …). Haken werden sofort im
+    Brauprotokoll vermerkt (rückgängig machbar). Punkte, die einer Nebenaufgabe des
+    Braumodus entsprechen (Schüttung/Hopfen abwiegen, Läuterbottich vorbereiten,
+    Messgeräte, Gärbehälter reinigen), gelten dort als erledigt.
+  - "Übernehmen und Brautag beginnen" speichert die Geräte-Zuordnung beim Sud.
+  - Brauprotokoll zeigt abgehakte Punkte als "Vorbereitung: …".
+
+Plausibilitätsprüfung (Anwenderwunsch):
+  - Ungewöhnliche Werte lösen eine Rückfrage aus: "Ungewöhnlicher Wert – vielleicht ein
+    Tippfehler? … Ist der Wert wirklich richtig?" mit "Übernehmen" oder "Korrigieren"
+    (Vorgabe). Es wird nichts gesperrt.
+  - Bereiche u. a.: Außentemperatur −30 … 45 °C, Wasser/Maische/Würze 0 … 100 °C,
+    Anstellen/Gärung −5 … 40 °C, Volumen bis größtes Gefäß + 10 % und ±30 % vom Soll,
+    Stammwürze 0 … 35 °P und ±4 °P vom Soll, Restextrakt −2 … 25 °P, Schüttung ±20 % vom
+    Soll, Dauern je Schritt, pH 4 … 7, Ausbeute 30 … 95 %, Verdampfung 0 … 15 L/h,
+    Gerätemaße, Leistung 0,1 … 20 kW, Wirkungsgrad 10 … 100 %.
+  - Geprüft wird im Braumodus (Quittieren, Messkarte), im Brauprotokoll, in den
+    Eingabefeldern von Rezept/Braudaten/Abfüllen (nach Abschluss der Eingabe; Kommazahl-
+    und Ganzzahlfelder, z. B. Vergärungsgrad, Kochdauer), in den
+    Gärverlauf-Tabellen und beim Hinzufügen einer Messung, im Dialog "Gerät bearbeiten"
+    und bei den Anlagenwerten (Ausbeute, Verdampfung, Maße, Heizleistung).
+
+Tests: neuer Test --rundlauf-vorbereitung (Behälterzahl, Zuordnung speichern/laden,
+Warnungen, Checkliste, Wertebereiche); alle bisherigen Rundlauftests unverändert grün;
+Regression ohne Abweichung der Rechenwerte. App-Test (Testdatenbank, nichts gespeichert): Rückfrage bei
+Vergärungsgrad 30 %, Menge 600 L, Außentemperatur 55 °C im Braumodus; "Korrigieren" bleibt
+im Feld; Startseite mit allen drei Reitern, Checkliste, Knopf "Vorbereitung".

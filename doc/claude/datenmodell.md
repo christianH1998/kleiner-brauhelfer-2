@@ -67,3 +67,7 @@ Verifiziert gegen `kleiner-brauhelfer/data/kb_daten.sqlite` (Template-DB, urspr�
 - Template-DB für Neuinstallation: `kleiner-brauhelfer/data/kb_daten.sqlite` (Ressource `:/data/kb_daten.sqlite`).
 - **Checkliste DB-Änderung:** Migration anfügen; Versionsnummer in `.pro` **und** CMake erhöhen; `Col*`-Enum in DB-Spaltenreihenfolge ergänzen (neue Spalten hinten, vor `// virtual`); `defaultValues`/`copyValues` prüfen; `sudKopieren`/`sudTeilen`/`removeRows` prüfen; Import/Export (`importexport.cpp`, kbh-JSON nutzt Feldnamen) prüfen; Template-DB aktualisieren; ältere Programmversionen können neue DB nicht öffnen.
 - Bevorzugt: neue Funktionen **ohne** Schemaänderung (vorhandene Spalten, `Tags`-Tabelle Key/Value pro Sud, Bemerkungsfelder).
+
+## Ergänzung S18b (ohne DB-Änderung)
+- `Messwerte.Schritt` 500 + n (`ModelMesswerte::SchrittVorbereitung`): abgehakter Punkt der Checkliste der Braumodus-Startseite, Größe Beginn (Unix-Sekunden), `Bemerkung` = Text des Punkts (Zuordnung über den Text, n = erster freier Code).
+- `SudGeraete` wird beim Bestätigen der Startseite geschrieben (`Brauvorbereitung::speichern`, ersetzt die Zeilen des Suds); gelesen von `Brauvorbereitung::zuordnung` (gilt nur, wenn die Geräte zur aktuellen Anlage gehören).

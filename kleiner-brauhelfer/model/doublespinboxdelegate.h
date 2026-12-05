@@ -2,6 +2,7 @@
 #define DOUBLESPINBOXDELEGATE_H
 
 #include <QStyledItemDelegate>
+#include "plausibilitaet.h"
 
 class DoubleSpinBoxDelegate : public QStyledItemDelegate
 {
@@ -16,6 +17,8 @@ public:
     void updateEditorGeometry(QWidget *editor, const QStyleOptionViewItem &option, const QModelIndex &index) const Q_DECL_OVERRIDE;
     void paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const Q_DECL_OVERRIDE;
     QString displayText(const QVariant &value, const QLocale &locale) const Q_DECL_OVERRIDE;
+    // Plausibilitaetspruefung (ext-s18b): Rueckfrage vor dem Uebernehmen eines ungewoehnlichen Werts
+    DoubleSpinBoxDelegate *setPlausibel(const Plausibilitaet::Bereich &bereich);
 
 protected:
     virtual void initStyleOption(QStyleOptionViewItem *option, const QModelIndex &index) const Q_DECL_OVERRIDE;
@@ -27,6 +30,7 @@ protected:
     double mMax;
     double mStep;
     bool mZeroRed;
+    Plausibilitaet::Bereich mPlausibel;
 };
 
 #endif // DOUBLESPINBOXDELEGATE_H

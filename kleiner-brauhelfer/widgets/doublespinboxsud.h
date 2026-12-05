@@ -18,6 +18,7 @@ public:
     void setMesswert(int schritt, int groesse);
     void updateValue();
 protected:
+    Plausibilitaet::Bereich plausibelBereich() const Q_DECL_OVERRIDE;
     void focusInEvent(QFocusEvent *event) Q_DECL_OVERRIDE;
 private slots:
     void on_valueChanged(double val);

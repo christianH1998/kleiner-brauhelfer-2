@@ -3,6 +3,7 @@
 #include <QKeyEvent>
 #include <QMessageBox>
 #include <QScrollBar>
+#include "plausibel.h"
 #include "brauhelfer.h"
 #include "settings.h"
 #include "proxymodelsud.h"
@@ -41,6 +42,13 @@ DlgAusruestung::DlgAusruestung(QWidget *parent) :
     mRow(0)
 {
     ui->setupUi(this);
+    // Plausibilitaet (ext-s18b)
+    ui->tbAusbeute->setPlausibel(Plausibilitaet::sudSpalte(ModelSud::ColSudhausausbeute));
+    ui->tbVerdampfung->setPlausibel(Plausibilitaet::sudSpalte(ModelSud::ColVerdampfungsrate));
+    for (DoubleSpinBox *sb : {ui->tbMaischebottichDurchmesser, ui->tbSudpfanneDurchmesser})
+        sb->setPlausibel(Plausibilitaet::geraetDurchmesser());
+    for (DoubleSpinBox *sb : {ui->tbMaischebottichHoehe, ui->tbMaischebottichMaxFuellhoehe, ui->tbSudpfanneHoehe, ui->tbSudpfanneMaxFuellhoehe})
+        sb->setPlausibel(Plausibilitaet::geraetHoehe());
     for (const auto& type : std::as_const(MainWindow::AnlageTypname))
         ui->cbTyp->addItem(type.first, type.second);
     ui->lblCurrency->setText(QLocale().currencySymbol());
@@ -145,6 +153,24 @@ DlgAusruestung::DlgAusruestung(QWidget *parent) :
         mTbHeizleistung->setToolTip(tip);
         connect(mTbHeizleistung, &QDoubleSpinBox::editingFinished, this, [this]() {
             const double v = mTbHeizleistung->value();
+            // Plausibilitaet (ext-s18b); waehrend der Rueckfrage erneutes editingFinished ignorieren
+            static bool frageOffen = false;
+            if (frageOffen)
+                return;
+            const QVariant alt = data(ModelAusruestung::ColHeizleistung);
+            if (v > 0.0 && (!alt.isValid() || qAbs(alt.toDouble() - v) > 0.001))
+            {
+                frageOffen = true;
+                const bool ok = Plausibel::bestaetigen(this, Plausibilitaet::heizleistungEffektiv(), v, tr("Heizleistung (effektiv)"));
+                frageOffen = false;
+                if (!ok)
+                {
+                    mTbHeizleistung->setValue(alt.toDouble());
+                    mTbHeizleistung->setFocus();
+                    mTbHeizleistung->selectAll();
+                    return;
+                }
+            }
             setData(ModelAusruestung::ColHeizleistung, v > 0.0 ? QVariant(v) : QVariant());
         });
         const int r = grid->rowCount();

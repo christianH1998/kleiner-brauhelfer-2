@@ -21,6 +21,12 @@ void SpinBoxSud::focusInEvent(QFocusEvent *event)
     SpinBox::focusInEvent(event);
 }
 
+Plausibilitaet::Bereich SpinBoxSud::plausibelBereich() const
+{
+    const Plausibilitaet::Bereich eigener = SpinBox::plausibelBereich();
+    return eigener.gueltig() || !mSud ? eigener : Plausibilitaet::sudSpalte(mCol);
+}
+
 void SpinBoxSud::setColumn(SudObject *sud, int col)
 {
     mSud = sud;

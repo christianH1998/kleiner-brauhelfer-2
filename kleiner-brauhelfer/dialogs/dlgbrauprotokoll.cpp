@@ -4,6 +4,7 @@
 #include <QComboBox>
 #include <QHeaderView>
 #include <QPushButton>
+#include <QRegularExpression>
 #include <QToolButton>
 #include "brauhelfer.h"
 #include "biercalc.h"
@@ -15,6 +16,7 @@
 #include <algorithm>
 #include "dialogs/dlgrestextrakt.h"
 #include "dialogs/dlgvolumen.h"
+#include "plausibel.h"
 
 extern Brauhelfer* bh;
 extern Settings* gSettings;
@@ -457,6 +459,14 @@ QList<DlgBrauprotokoll::Eintrag> DlgBrauprotokoll::eintraege() const
         std::sort(ks.begin(), ks.end());
         for (int schritt : ks)
             quittung(schritt, tr("Nebenaufgabe: %1").arg(Brauablauf::nebenaufgabeText(schritt - ModelMesswerte::SchrittNebenaufgabe)), tr("erledigt um"));
+        // ext-s18b: abgehakte Punkte der Checkliste (Startseite), Text in der Bemerkung
+        for (int r = 0; r < mw->rowCount(); ++r)
+        {
+            const int schritt = mw->data(r, ModelMesswerte::ColSchritt).toInt();
+            if (mw->data(r, ModelMesswerte::ColSudID).toInt() == sudId.toInt() && !mw->data(r, ModelMesswerte::ColDeleted).toBool() &&
+                schritt >= ModelMesswerte::SchrittVorbereitung && schritt < ModelMesswerte::SchrittVorbereitung + 100)
+                quittung(schritt, tr("Vorbereitung: %1").arg(mw->data(r, ModelMesswerte::ColBemerkung).toString()), tr("abgehakt um"));
+        }
     }
 
     // ext-s16: Zwischenwerte (z. B. Temperaturkontrollen im Braumodus) als Unterzeilen hinter dem letzten Eintrag des Schritts
@@ -749,6 +759,18 @@ void DlgBrauprotokoll::istGeaendert(int zeile, const QString &eingabe)
     // Anzeige ist gerundet: unveraenderter Anzeigetext darf den genauen Wert nicht ersetzen
     if (alt.isValid() && istText(alt.toDouble(), mEintraege[zeile].dezimalen) == text)
         return;
+    // Plausibilitaet (ext-s18b): bei "Korrigieren" alten Wert wieder anzeigen
+    {
+        const Eintrag &e = mEintraege[zeile];
+        QString name = e.groesseText;
+        name.remove(QRegularExpression(QStringLiteral("\\s*\\[[^\\]]*\\]$")));
+        name = e.schrittText + QStringLiteral(" – ") + name;
+        if (!Plausibel::bestaetigen(this, Plausibilitaet::messwert(e.schritt, e.groesse, Plausibel::maxVolumen(mSud)), wert, name, e.soll))
+        {
+            aktualisierenSpaeter();
+            return;
+        }
+    }
     QComboBox *methode = static_cast<QComboBox*>(ui->table->cellWidget(zeile, SpMethode));
     const int r = messwertZeile(zeile);
     QString bemerkung = r >= 0 ? bh->modelMesswerte()->data(r, ModelMesswerte::ColBemerkung).toString() : QString();

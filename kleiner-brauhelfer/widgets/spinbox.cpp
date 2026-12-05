@@ -2,6 +2,7 @@
 #include <QGuiApplication>
 #include "widgetdecorator.h"
 #include "settings.h"
+#include "plausibel.h"
 
 extern Settings *gSettings;
 
@@ -9,13 +10,64 @@ SpinBox::SpinBox(QWidget *parent) :
     QSpinBox(parent),
     mError(false),
     mErrorLimitMin(std::numeric_limits<int>::lowest()),
-    mErrorLimitMax(std::numeric_limits<int>::max())
+    mErrorLimitMax(std::numeric_limits<int>::max()),
+    mPlausibelStart(0),
+    mPlausibelFrage(false)
 {
     setFocusPolicy(Qt::StrongFocus);
     setAlignment(Qt::AlignCenter);
     setMinimum(0);
     setMaximum(999999);
     connect(this, &QSpinBox::valueChanged, this, &SpinBox::updatePalette);
+    connect(this, &QSpinBox::editingFinished, this, &SpinBox::plausibelPruefen);
+}
+
+void SpinBox::setPlausibel(const Plausibilitaet::Bereich &bereich, const QString &name)
+{
+    mPlausibel = bereich;
+    mPlausibelName = name;
+}
+
+Plausibilitaet::Bereich SpinBox::plausibelBereich() const
+{
+    return mPlausibel;
+}
+
+void SpinBox::focusInEvent(QFocusEvent *event)
+{
+    if (!mPlausibelFrage)
+        mPlausibelStart = value();
+    QSpinBox::focusInEvent(event);
+}
+
+void SpinBox::plausibelPruefen()
+{
+    if (mPlausibelFrage || isReadOnly() || !isEnabled())
+        return;
+    const int w = value();
+    if (w == mPlausibelStart)
+        return;
+    Plausibilitaet::Bereich b = plausibelBereich();
+    b.dezimalen = 0;
+    if (!b.gueltig())
+        return;
+    const QString zeile = Plausibilitaet::pruefe(b, w, mPlausibelName.isEmpty() ? Plausibel::feldName(this) : mPlausibelName);
+    if (zeile.isEmpty())
+    {
+        mPlausibelStart = w;
+        return;
+    }
+    mPlausibelFrage = true;
+    if (Plausibel::bestaetigen(window(), QStringList{zeile}))
+    {
+        mPlausibelStart = w;
+    }
+    else
+    {
+        setFocus(Qt::OtherFocusReason);
+        selectAll();
+    }
+    mPlausibelFrage = false;
 }
 
 QSize SpinBox::sizeHint() const

@@ -32,6 +32,7 @@
 #include <windows.h>
 #include <mmsystem.h>
 #endif
+#include "plausibel.h"
 #include "brauhelfer.h"
 #include "settings.h"
 #include "sudobject.h"
@@ -42,6 +43,7 @@
 #include "dialogs/dlghopfenabwiegen.h"
 #include "dialogs/dlgrestextrakt.h"
 #include "dialogs/dlgvolumen.h"
+#include "dialogs/dlgbrauvorbereitung.h"
 
 extern Brauhelfer* bh;
 extern Settings* gSettings;
@@ -553,6 +555,12 @@ void DlgBraumodus::aufbauenUi()
     kopf->addWidget(mLblSud, 1);
     mLblBrautag = new QLabel(this);
     kopf->addWidget(mLblBrautag);
+    mBtnVorbereitung = new QToolButton(this);
+    mBtnVorbereitung->setText(tr("Vorbereitung"));
+    mBtnVorbereitung->setFont(schrift(12));
+    mBtnVorbereitung->setToolTip(tr("Startseite: Übersicht, Geräte je Brauschritt, Checkliste"));
+    connect(mBtnVorbereitung, &QToolButton::clicked, this, &DlgBraumodus::vorbereitungZeigen);
+    kopf->addWidget(mBtnVorbereitung);
     mBtnHistorie = new QToolButton(this);
     mBtnHistorie->setText(tr("Werte ▸"));
     mBtnHistorie->setFont(schrift(12));
@@ -900,6 +908,23 @@ void DlgBraumodus::starten()
         return;
     }
     const Brauablauf::Stand st = Brauablauf::fortsetzen(mSchritte, bh, sudId());
+    // Startseite vor Schritt 1 (ext-s18b), solange noch kein Schritt protokolliert ist
+    if (!st.hatProtokoll && !gesperrt())
+    {
+        DlgBrauvorbereitung dlg(mSud, mSchritte, einstellungen(), gesperrt(), true, this);
+        if (isFullScreen() || isMaximized())
+            dlg.setWindowState(Qt::WindowMaximized);
+        dlg.exec();
+        if (dlg.anlageGeaendert())
+        {
+            mSchritte = Brauablauf::erzeugen(bh, sudRow(), einstellungen());
+            if (mSchritte.isEmpty())
+            {
+                anzeigeAktualisieren();
+                return;
+            }
+        }
+    }
     int index = 0;
     QDateTime beginn;
     bool geloescht = false;
@@ -1052,6 +1077,12 @@ void DlgBraumodus::messkarteOk()
         t = QLocale::c().toDouble(mEdKarte->text().trimmed(), &ok);
     if (!ok)
     {
+        mEdKarte->selectAll();
+        return;
+    }
+    if (!Plausibel::bestaetigen(this, Plausibilitaet::temperaturHeiss(), t, mKarte.text.isEmpty() ? tr("Temperatur") : mKarte.text.chopped(1)))
+    {
+        mEdKarte->setFocus();
         mEdKarte->selectAll();
         return;
     }
@@ -1252,6 +1283,31 @@ bool DlgBraumodus::quittieren()
     {
         QMessageBox::warning(this, tr("Braumodus"), tr("Keine gültige Zahl: %1").arg(ungueltig.join(QStringLiteral(", "))));
         return false;
+    }
+    // Plausibilitaet (ext-s18b): Rueckfrage bei ungewoehnlichen Werten, erstes Feld zum Korrigieren
+    {
+        QStringList unplausibel;
+        int erstes = -1;
+        const double vmax = Plausibel::maxVolumen(mSud);
+        for (int i = 0; i < werte.size(); ++i)
+        {
+            if (!werte[i].isValid())
+                continue;
+            const Brauablauf::Eingabe &ein = s.eingaben[i];
+            const QString z = Plausibilitaet::pruefe(Plausibilitaet::messwert(ein.schritt, ein.groesse, vmax), werte[i].toDouble(), ein.text, ein.soll);
+            if (!z.isEmpty())
+            {
+                unplausibel << z;
+                if (erstes < 0)
+                    erstes = i;
+            }
+        }
+        if (!Plausibel::bestaetigen(this, unplausibel))
+        {
+            mEingabeFelder[erstes]->setFocus();
+            mEingabeFelder[erstes]->selectAll();
+            return false;
+        }
     }
     bool sollUebernehmen = false;
     if (!leer.isEmpty())
@@ -1603,6 +1659,32 @@ void DlgBraumodus::neuBeginnen()
     if (mMenu->isVisible())
         mBtnMenu->click();
     aktivieren(0, QDateTime());
+}
+
+void DlgBraumodus::vorbereitungZeigen()
+{
+    if (!mSud || !mSud->isLoaded() || mSchritte.isEmpty())
+        return;
+    const bool frisch = !Brauablauf::fortsetzen(mSchritte, bh, sudId()).hatProtokoll;
+    DlgBrauvorbereitung dlg(mSud, mSchritte, einstellungen(), gesperrt(), frisch, this);
+    if (isFullScreen() || isMaximized())
+        dlg.setWindowState(Qt::WindowMaximized);
+    dlg.exec();
+    if (dlg.anlageGeaendert())
+    {
+        mSchritte = Brauablauf::erzeugen(bh, sudRow(), einstellungen());
+        if (mSchritte.isEmpty())
+        {
+            anzeigeAktualisieren();
+            return;
+        }
+        aktivieren(0, QDateTime());
+    }
+    else
+    {
+        mLetzteNebenSignatur.clear();
+        aktualisieren();
+    }
 }
 
 void DlgBraumodus::nebenKopfAktualisieren()

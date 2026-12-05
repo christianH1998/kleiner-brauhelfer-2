@@ -18,6 +18,7 @@
 //   --rundlauf-abfuellart: Rundlauftest Abfuellart (Zucker/Speise/Alkohol je Art, Rueckweg exakt, Exit 0 = OK).
 //   --braumodus: statt Dump Schrittliste/Zeitplan/Nebenaufgaben je Sud als Text in <ausgabe> (ext-s16).
 //   --rundlauf-braumodus: Ablauf simulieren, Fortsetzen und Entfernen pruefen (ext-s16, Exit 0 = OK).
+//   --rundlauf-vorbereitung: Startseite Braumodus (Behaelterzahl, Zuordnung, Warnungen, Checkliste) und Plausibilitaet (ext-s18b, Exit 0 = OK).
 //   --rundlauf-geraete: Geraete-Stueckliste, Anlagen-Felder, SudGeraete bei Kopieren/Teilen/Loeschen (ext-s18a, Exit 0 = OK).
 //   --export2009: Kopie im Format 2009 nach <ausgabe> schreiben, Verluste ausgeben (ext-s17, Exit 0 = OK).
 //   --migrate: aeltere Datenbank vorher aktualisieren (auf der Kopie; mit --save auf der Datei).
@@ -36,6 +37,8 @@
 #include "biercalc.h"
 #include "kalibrierung.h"
 #include "brauablauf.h"
+#include "brauvorbereitung.h"
+#include "plausibilitaet.h"
 #include "datenbankexport.h"
 
 static QJsonValue toJson(const QVariant& v)
@@ -1451,6 +1454,170 @@ static int rundlaufGeraete(Brauhelfer& bh, QTextStream& out, bool migriert)
     return fehler;
 }
 
+// Startseite/Brauvorbereitung und Plausibilitaet (ext-s18b): Behaelterzahl, Zuordnung speichern/laden,
+// Warnungen, Checkliste, Wertebereiche. Alles im Speicher, am Ende verworfen.
+static int rundlaufVorbereitung(Brauhelfer& bh, QTextStream& out)
+{
+    int fehler = 0;
+    auto pruefe = [&](bool ok, const QString& text) {
+        if (!ok) { out << "FEHLER " << text << "\n"; ++fehler; }
+    };
+
+    // Plausibilitaet
+    pruefe(!Plausibilitaet::pruefe(Plausibilitaet::aussentemperatur(), 55.0, QStringLiteral("A")).isEmpty(), QStringLiteral("Aussen 55 °C"));
+    pruefe(!Plausibilitaet::pruefe(Plausibilitaet::aussentemperatur(), -31.0, QStringLiteral("A")).isEmpty(), QStringLiteral("Aussen -31 °C"));
+    pruefe(Plausibilitaet::pruefe(Plausibilitaet::aussentemperatur(), 20.0, QStringLiteral("A")).isEmpty(), QStringLiteral("Aussen 20 °C"));
+    pruefe(!Plausibilitaet::pruefe(Plausibilitaet::temperaturHeiss(), 101.0, QStringLiteral("T")).isEmpty(), QStringLiteral("Kessel 101 °C"));
+    pruefe(!Plausibilitaet::pruefe(Plausibilitaet::temperaturHeiss(), -1.0, QStringLiteral("T")).isEmpty(), QStringLiteral("Kessel -1 °C"));
+    pruefe(Plausibilitaet::pruefe(Plausibilitaet::temperaturHeiss(), 78.0, QStringLiteral("T")).isEmpty(), QStringLiteral("Kessel 78 °C"));
+    const Plausibilitaet::Bereich bAussen = Plausibilitaet::messwert(ModelMesswerte::SchrittAussentemperatur, ModelMesswerte::GroesseTemperatur);
+    pruefe(gleich(bAussen.min, -30.0) && gleich(bAussen.max, 45.0), QStringLiteral("Messwert Aussentemperatur"));
+    pruefe(gleich(Plausibilitaet::messwert(ModelMesswerte::SchrittKuehlen, ModelMesswerte::GroesseTemperatur).max, 40.0), QStringLiteral("Anstelltemperatur max 40"));
+    pruefe(gleich(Plausibilitaet::messwert(ModelMesswerte::SchrittMaischschritt + 2, ModelMesswerte::GroesseTemperatur).max, 100.0), QStringLiteral("Rasttemperatur max 100"));
+    const Plausibilitaet::Bereich bVol = Plausibilitaet::messwert(ModelMesswerte::SchrittKochbeginn, ModelMesswerte::GroesseVolumen, 76.0);
+    pruefe(!Plausibilitaet::pruefe(bVol, 90.0, QStringLiteral("V")).isEmpty(), QStringLiteral("Volumen > Kessel + 10 %"));
+    pruefe(Plausibilitaet::pruefe(bVol, 22.0, QStringLiteral("V"), 22.5).isEmpty(), QStringLiteral("Volumen nahe Soll"));
+    pruefe(!Plausibilitaet::pruefe(bVol, 2.25, QStringLiteral("V"), 22.5).isEmpty(), QStringLiteral("Volumen Kommafehler"));
+    const Plausibilitaet::Bereich bSw = Plausibilitaet::messwert(ModelMesswerte::SchrittAnstellen, ModelMesswerte::GroesseExtrakt);
+    pruefe(Plausibilitaet::pruefe(bSw, 12.0, QStringLiteral("SW"), 12.5).isEmpty(), QStringLiteral("SW nahe Soll"));
+    pruefe(!Plausibilitaet::pruefe(bSw, 1.2, QStringLiteral("SW"), 12.0).isEmpty(), QStringLiteral("SW Kommafehler"));
+    pruefe(Plausibilitaet::sudSpalte(ModelSud::ColAussentemperatur).gueltig() && !Plausibilitaet::sudSpalte(ModelSud::ColID).gueltig(),
+           QStringLiteral("Bereiche der Sud-Felder"));
+    out << "Beispiel: " << Plausibilitaet::pruefe(Plausibilitaet::aussentemperatur(), 55.0, QStringLiteral("Außentemperatur")) << "\n";
+
+    // Testanlage wie beim Anwender: Ein-Topf mit Laeuterhexe, ohne Kuehler
+    ModelAusruestung* anlagen = bh.modelAusruestung();
+    ModelGeraete* geraete = bh.modelGeraete();
+    ModelSud* sud = bh.modelSud();
+    if (sud->rowCount() == 0)
+    {
+        out << "keine Sude\n";
+        return fehler;
+    }
+    const int a = anlagen->append({{ModelAusruestung::ColName, QStringLiteral("Testanlage S18b")},
+                                   {ModelAusruestung::ColVerfahren, static_cast<int>(ModelAusruestung::Verfahren::EinTopfLaeutereinsatz)},
+                                   {ModelAusruestung::ColKuehlart, static_cast<int>(ModelAusruestung::Kuehlart::OhneKuehler)}});
+    pruefe(a >= 0, QStringLiteral("Anlage anlegen"));
+    if (a < 0)
+        return fehler;
+    const QVariant anlageId = anlagen->data(a, ModelAusruestung::ColID);
+    auto geraet = [&](const QString& name, ModelGeraete::Art art, int anzahl, QMap<int, QVariant> werte) {
+        werte[ModelGeraete::ColAusruestungAnlagenID] = anlageId;
+        werte[ModelGeraete::ColBezeichnung] = name;
+        werte[ModelGeraete::ColArt] = static_cast<int>(art);
+        werte[ModelGeraete::ColAnzahl] = anzahl;
+        if (!werte.contains(ModelGeraete::ColEinsatz))
+            werte[ModelGeraete::ColEinsatz] = ModelGeraete::einsatzStandard(static_cast<int>(art));
+        return geraete->append(werte);
+    };
+    geraet(QStringLiteral("Topf 70 L"), ModelGeraete::Art::Topf, 1, {{ModelGeraete::ColVolumen, 70.0}});
+    geraet(QStringLiteral("Läuterhexe"), ModelGeraete::Art::Laeutereinsatz, 1, {});
+    geraet(QStringLiteral("Gäreimer 30 L"), ModelGeraete::Art::Behaelter, 4,
+           {{ModelGeraete::ColVolumen, 30.0}, {ModelGeraete::ColMaxTemperatur, 100.0}, {ModelGeraete::ColReinigung, 10.0}, {ModelGeraete::ColDesinfizieren, 1}});
+    const int gHdpe = geraet(QStringLiteral("HDPE-Eimer 20 L"), ModelGeraete::Art::Behaelter, 1,
+                             {{ModelGeraete::ColVolumen, 20.0}, {ModelGeraete::ColMaxTemperatur, 70.0}, {ModelGeraete::ColEinsatz, ModelGeraete::EinsatzZwischenbehaelter}});
+    geraet(QStringLiteral("Gasbrenner"), ModelGeraete::Art::HeizungGas, 1, {{ModelGeraete::ColLeistung, 7.0}});
+    geraet(QStringLiteral("Tauchsieder"), ModelGeraete::Art::Tauchsieder, 2, {{ModelGeraete::ColLeistung, 1.5}});
+    pruefe(gHdpe >= 0, QStringLiteral("Geraete anlegen"));
+
+    // Sud dieser Anlage zuordnen (nur im Speicher)
+    int sudRow = 0;
+    for (int r = 0; r < sud->rowCount(); ++r)
+        if (sud->data(r, ModelSud::ColMengeSollAnstellen).toDouble() > 0.0 && sud->data(r, ModelSud::ColMengeSollKochbeginn).toDouble() > 0.0)
+        {
+            sudRow = r;
+            break;
+        }
+    sud->setData(sudRow, ModelSud::ColAnlage, QStringLiteral("Testanlage S18b"));
+    const QVariant sudId = sud->data(sudRow, ModelSud::ColID);
+    pruefe(Brauvorbereitung::anlageZeile(&bh, sudRow) == a, QStringLiteral("Anlage des Suds"));
+    const double anstellen = sud->data(sudRow, ModelSud::ColMengeSollAnstellen).toDouble();
+    const double kochen = sud->data(sudRow, ModelSud::ColMengeSollKochbeginn).toDouble();
+    const int nGaerung = static_cast<int>(std::ceil(anstellen / 24.0 - 1e-9));
+    out << "Sud: " << sud->data(sudRow, ModelSud::ColSudname).toString() << ", Anstellen " << anstellen << " L, Pfannevoll " << kochen << " L\n";
+
+    bool ausSud = true;
+    QList<Brauvorbereitung::Zuordnung> z = Brauvorbereitung::zuordnung(&bh, sudRow, a, &ausSud);
+    pruefe(!ausSud, QStringLiteral("ohne SudGeraete: Vorschlag"));
+    pruefe(z.size() == 6, QStringLiteral("6 Geraete in der Zuordnung"));
+    const Brauvorbereitung::Bedarf g = Brauvorbereitung::bedarfGaerung(z, &bh, sudRow, a);
+    const Brauvorbereitung::Bedarf zw = Brauvorbereitung::bedarfZwischen(z, &bh, sudRow, a);
+    out << "Gaerung:    " << g.text << " -> " << g.benoetigt << " von " << g.verfuegbar << "\n";
+    out << "Laeutern:   " << zw.text << " -> " << zw.benoetigt << " von " << zw.verfuegbar << "\n";
+    pruefe(g.benoetigt == nGaerung && g.vorhanden == 4 && g.verfuegbar >= nGaerung, QStringLiteral("Gaerbehaelter = ceil(Anstellmenge / 24 L)"));
+    pruefe(zw.relevant, QStringLiteral("Zwischenbehaelter relevant bei Ein-Topf"));
+    int nEimer = -1, nHdpe = -1;
+    for (const Brauvorbereitung::Zuordnung& e : std::as_const(z))
+    {
+        if (e.name == QStringLiteral("Gäreimer 30 L"))
+            nEimer = e.anzahl;
+        if (e.name == QStringLiteral("HDPE-Eimer 20 L"))
+            nHdpe = e.anzahl;
+    }
+    const int nZwEimer = qMin(4, static_cast<int>(std::ceil(kochen / 27.0 - 1e-9)));
+    pruefe(nEimer == qMin(4, qMax(nGaerung, nZwEimer)), QStringLiteral("Eimer vorbereiten = max(Gaerung, Zwischen)"));
+    out << "Eimer vorbereiten: " << nEimer << ", HDPE: " << nHdpe << "\n";
+
+    QStringList w = Brauvorbereitung::warnungen(z, &bh, sudRow, a, 78.0);
+    out << "Warnungen: " << (w.isEmpty() ? QStringLiteral("keine") : w.join(QStringLiteral(" | "))) << "\n";
+    // HDPE-Eimer als Zwischenbehaelter erzwingen -> Hitzefestigkeit
+    for (Brauvorbereitung::Zuordnung& e : z)
+        if (e.name == QStringLiteral("HDPE-Eimer 20 L"))
+            e.anzahl = 1;
+    w = Brauvorbereitung::warnungen(z, &bh, sudRow, a, 78.0);
+    pruefe(w.join(QStringLiteral("|")).contains(QStringLiteral("HDPE-Eimer 20 L ist nur bis 70")), QStringLiteral("Warnung Hitzefestigkeit HDPE"));
+    // zu wenig Gaerbehaelter
+    QList<Brauvorbereitung::Zuordnung> wenig = z;
+    for (Brauvorbereitung::Zuordnung& e : wenig)
+        if (e.name == QStringLiteral("Gäreimer 30 L"))
+            e.vorhanden = e.anzahl = qMax(0, nGaerung - 1);
+    if (nGaerung > 1)
+        pruefe(Brauvorbereitung::warnungen(wenig, &bh, sudRow, a, 78.0).join(QStringLiteral("|")).contains(QStringLiteral("Zu wenig Gärbehälter")),
+               QStringLiteral("Warnung zu wenig Gaerbehaelter"));
+
+    // weniger eingeplant als noetig, aber genug vorhanden
+    QList<Brauvorbereitung::Zuordnung> knapp = z;
+    for (Brauvorbereitung::Zuordnung& e : knapp)
+        if (e.name == QStringLiteral("Gäreimer 30 L"))
+            e.anzahl = 0;
+    pruefe(Brauvorbereitung::warnungen(knapp, &bh, sudRow, a, 78.0).join(QStringLiteral("|")).contains(QStringLiteral("eingeplant")),
+           QStringLiteral("Warnung zu wenig eingeplant"));
+
+    // Checkliste
+    const QList<Brauvorbereitung::Punkt> punkte = Brauvorbereitung::checkliste(z, &bh, sudRow, a);
+    QList<int> neben;
+    for (const Brauvorbereitung::Punkt& p : punkte)
+    {
+        out << "  [" << (p.nebenaufgabe >= 0 ? QString::number(p.nebenaufgabe) : QStringLiteral("-")) << "] " << p.text << "\n";
+        neben << p.nebenaufgabe;
+    }
+    pruefe(neben.contains(1) && neben.contains(2) && neben.contains(3) && neben.contains(6) && neben.contains(8), QStringLiteral("Checkliste verknuepft Nebenaufgaben 1/2/3/6/8"));
+
+    // Zuordnung speichern und wieder laden
+    z[0].einsatz = ModelGeraete::EinsatzMaischen | ModelGeraete::EinsatzKochen;
+    Brauvorbereitung::speichern(z, &bh, sudId);
+    const QList<Brauvorbereitung::Zuordnung> z2 = Brauvorbereitung::zuordnung(&bh, sudRow, a, &ausSud);
+    pruefe(ausSud, QStringLiteral("Zuordnung aus SudGeraete"));
+    bool gleicheZ = z2.size() == z.size();
+    for (int i = 0; gleicheZ && i < z.size(); ++i)
+        gleicheZ = z2[i].geraetId == z[i].geraetId && z2[i].anzahl == z[i].anzahl && z2[i].einsatz == z[i].einsatz;
+    pruefe(gleicheZ, QStringLiteral("Zuordnung Rundlauf"));
+    Brauvorbereitung::speichern(z, &bh, sudId);
+    pruefe(zeilenSud(bh.modelSudGeraete(), ModelSudGeraete::ColSudID, ModelSudGeraete::ColDeleted, sudId) <= z.size(), QStringLiteral("Speichern ersetzt"));
+
+    // eigene Checklistenpunkte
+    ModelMesswerte* mw = bh.modelMesswerte();
+    pruefe(Brauvorbereitung::freierPunktCode(&bh, sudId) == ModelMesswerte::SchrittVorbereitung, QStringLiteral("erster freier Punkt-Code"));
+    mw->append({{ModelMesswerte::ColSudID, sudId}, {ModelMesswerte::ColSchritt, ModelMesswerte::SchrittVorbereitung},
+                {ModelMesswerte::ColGroesse, ModelMesswerte::GroesseBeginn}, {ModelMesswerte::ColWert, 1.0},
+                {ModelMesswerte::ColBemerkung, punkte[2].text}});
+    pruefe(Brauvorbereitung::punktZeile(&bh, sudId, punkte[2].text) >= 0, QStringLiteral("Punkt abgehakt gefunden"));
+    pruefe(Brauvorbereitung::freierPunktCode(&bh, sudId) == ModelMesswerte::SchrittVorbereitung + 1, QStringLiteral("naechster freier Punkt-Code"));
+
+    out << (fehler == 0 ? "Rundlauf Vorbereitung OK\n" : "Rundlauf Vorbereitung mit Fehlern\n");
+    return fehler;
+}
+
 // Ablauf simulieren: Beginn/Dauer/Eingaben je Schritt schreiben, Fortsetzen nach jedem Schritt pruefen,
 // am Ende alles entfernen -> Ist-Felder exakt wie vorher.
 static int rundlaufBraumodus(Brauhelfer& bh, QTextStream& out)
@@ -1893,6 +2060,16 @@ int main(int argc, char *argv[])
         {
             QTextStream out(stdout);
             int fehler = rundlaufKalibrierung(bh, out);
+            out.flush();
+            bh.discard();
+            bh.disconnectDatabase();
+            return fehler == 0 ? 0 : 3;
+        }
+
+        if (args.contains(QStringLiteral("--rundlauf-vorbereitung")) && !save)
+        {
+            QTextStream out(stdout);
+            int fehler = rundlaufVorbereitung(bh, out);
             out.flush();
             bh.discard();
             bh.disconnectDatabase();

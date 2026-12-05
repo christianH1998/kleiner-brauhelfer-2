@@ -61,6 +61,7 @@ public:
         SchrittHopfengabe = 200,    // + Index der Hopfengabe
         SchrittZutat = 300,         // + Index der weiteren Zutat
         SchrittNebenaufgabe = 400,  // + Nummer k der Nebenaufgabe
+        SchrittVorbereitung = 500,  // ext-s18b: + n, abgehakter Punkt der Checkliste (Bemerkung = Text), Groesse Beginn
         SchrittDekoktion = 1000     // + 10 * Maischschritt + Teilschritt (1..4)
     };
     Q_ENUM(Schritt)

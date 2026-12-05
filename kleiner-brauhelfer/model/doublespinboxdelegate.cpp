@@ -3,6 +3,7 @@
 #include <QPainter>
 #include "settings.h"
 #include "commands/undostack.h"
+#include "plausibel.h"
 
 extern Settings* gSettings;
 
@@ -48,7 +49,29 @@ void DoubleSpinBoxDelegate::setModelData(QWidget *editor, QAbstractItemModel *mo
 {
     QDoubleSpinBox *w = static_cast<QDoubleSpinBox*>(editor);
     w->interpretText();
+    if (mPlausibel.gueltig() && w->value() != index.data(Qt::EditRole).toDouble())
+    {
+        // Die Rueckfrage nimmt dem Editor den Fokus -> erneuter Commit waehrend der Frage wird ignoriert
+        static bool frageOffen = false;
+        if (frageOffen)
+            return;
+        const QString zeile = Plausibilitaet::pruefe(mPlausibel, w->value(), model->headerData(index.column(), Qt::Horizontal).toString());
+        if (!zeile.isEmpty())
+        {
+            frageOffen = true;
+            const bool ok = Plausibel::bestaetigen(editor->window(), QStringList{zeile});
+            frageOffen = false;
+            if (!ok)
+                return;
+        }
+    }
     gUndoStack->push(new SetModelDataCommand(model, index.row(), index.column(), w->value()));
+}
+
+DoubleSpinBoxDelegate *DoubleSpinBoxDelegate::setPlausibel(const Plausibilitaet::Bereich &bereich)
+{
+    mPlausibel = bereich;
+    return this;
 }
 
 void DoubleSpinBoxDelegate::updateEditorGeometry(QWidget *editor, const QStyleOptionViewItem &option, const QModelIndex &index) const

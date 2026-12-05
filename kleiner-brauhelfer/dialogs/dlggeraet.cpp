@@ -1,4 +1,5 @@
 #include "dlggeraet.h"
+#include "plausibel.h"
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDialogButtonBox>
@@ -202,6 +203,30 @@ void DlgGeraet::updateVolumen()
 void DlgGeraet::accept()
 {
     const int art = mArt->currentData().toInt();
+    // Plausibilitaet (ext-s18b)
+    {
+        QStringList z;
+        auto pruefe = [&z](const QDoubleSpinBox *feld, const Plausibilitaet::Bereich &b, const QString &name) {
+            const QVariant v = wert(feld);
+            if (v.isValid())
+                z << Plausibilitaet::pruefe(b, v.toDouble(), name);
+        };
+        if (ModelGeraete::istBehaelter(art))
+        {
+            pruefe(mVolumen, Plausibilitaet::geraetVolumen(), tr("Volumen"));
+            pruefe(mDurchmesserOben, Plausibilitaet::geraetDurchmesser(), tr("Durchmesser oben"));
+            pruefe(mDurchmesserUnten, Plausibilitaet::geraetDurchmesser(), tr("Durchmesser unten"));
+            pruefe(mHoehe, Plausibilitaet::geraetHoehe(), tr("Höhe"));
+        }
+        if (ModelGeraete::istHeizquelle(art))
+        {
+            pruefe(mLeistung, Plausibilitaet::heizLeistung(), tr("Leistung je Gerät"));
+            pruefe(mWirkungsgrad, Plausibilitaet::wirkungsgrad(), tr("Wirkungsgrad"));
+        }
+        z.removeAll(QString());
+        if (!Plausibel::bestaetigen(this, z))
+            return;
+    }
     mModel->setData(mRow, ModelGeraete::ColBezeichnung, mBezeichnung->text().trimmed().isEmpty() ? tr("Gerät") : mBezeichnung->text().trimmed());
     mModel->setData(mRow, ModelGeraete::ColArt, art);
     mModel->setData(mRow, ModelGeraete::ColAnzahl, mAnzahl->value());

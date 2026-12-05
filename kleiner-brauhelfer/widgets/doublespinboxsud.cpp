@@ -2,6 +2,7 @@
 #include "brauhelfer.h"
 #include "commands/undostack.h"
 #include "commands/setmesswertcommand.h"
+#include "plausibel.h"
 
 DoubleSpinBoxSud::DoubleSpinBoxSud(QWidget *parent) :
     DoubleSpinBox(parent),
@@ -23,6 +24,16 @@ void DoubleSpinBoxSud::focusInEvent(QFocusEvent *event)
         mAnzeigeBeiFokus = value();
     }
     DoubleSpinBox::focusInEvent(event);
+}
+
+Plausibilitaet::Bereich DoubleSpinBoxSud::plausibelBereich() const
+{
+    const Plausibilitaet::Bereich eigener = DoubleSpinBox::plausibelBereich();
+    if (eigener.gueltig() || !mSud)
+        return eigener;
+    if (mSchritt >= 0)
+        return Plausibilitaet::messwert(mSchritt, mGroesse, Plausibel::maxVolumen(mSud));
+    return Plausibilitaet::sudSpalte(mCol);
 }
 
 void DoubleSpinBoxSud::setColumn(SudObject *sud, int col)
