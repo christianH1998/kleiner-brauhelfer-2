@@ -311,6 +311,8 @@ int Brauhelfer::sudKopieren(int sudId, const QString& name, bool teilen)
 
     QMap<int, QVariant> values = modelSud()->copyValues(row);
     values.insert(ModelSud::ColSudname, name);
+    // ext-s20: abgefuellte Flaschen gehoeren zum Original (Kopie: noch nicht abgefuellt; Teilen: neu verteilen)
+    values.remove(ModelSud::ColFlaschen);
     if (!teilen)
     {
         values.insert(ModelSud::ColStatus, static_cast<int>(SudStatus::Rezept));

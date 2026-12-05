@@ -209,7 +209,48 @@ QList<Brauablauf::Schritt> Brauablauf::erzeugen(Brauhelfer *bh, int sudRow, cons
                zahl(mh->data(r, ModelHopfengaben::Colerg_Menge).toDouble(), 1) + QStringLiteral(" g");
     };
 
-    // 1 Start
+    // 1 Start: Brauanlage und Einstellungen pruefen und quittieren (ext-s20)
+    {
+        Schritt s{};
+        s.id = QStringLiteral("start.anlage");
+        s.phase = Phase::Start;
+        s.art = Art::Handlung;
+        s.titel = tr("Brauanlage und Einstellungen");
+        s.anweisung = tr("Brauanlage und Einstellungen des Braumodus prüfen. Die Planung aller folgenden Schritte beruht auf diesen Werten.");
+        s.hinweis = tr("Andere Anlage: hier wählen. Werte der Anlage: „Anlage bearbeiten“. Richtwerte und Temperaturen: „Einstellungen“. "
+                       "Danach folgt die Vorbereitung (Geräte, Checkliste).");
+        s.knopf = tr("Quittieren");
+        s.richtzeit = 2.0;
+        s.quittungSchritt = ModelMesswerte::SchrittAnlage;
+        const QString pz = QStringLiteral(" %");
+        if (anlageRow >= 0)
+        {
+            ModelAusruestung *ma = bh->modelAusruestung();
+            auto a = [&](int col) { return ma->data(anlageRow, col).toDouble(); };
+            s.soll.append(Soll{tr("Brauanlage"), ma->data(anlageRow, ModelAusruestung::ColName).toString()});
+            s.soll.append(Soll{tr("Verfahren / Kühlen"), ModelAusruestung::verfahrenText(verfahren) + QStringLiteral(" / ") + ModelAusruestung::kuehlartText(kuehlart)});
+            s.soll.append(Soll{tr("Sudhausausbeute"), zahl(a(ModelAusruestung::ColSudhausausbeute), 1) + pz});
+            s.soll.append(Soll{tr("Verdampfung"), zahl(a(ModelAusruestung::ColVerdampfungsrate), 1) + QStringLiteral(" L/h")});
+            s.soll.append(Soll{tr("Korrektur Wasser / Menge"), zahl(a(ModelAusruestung::ColKorrekturWasser), 1) + QStringLiteral(" L / ") +
+                                                                   zahl(a(ModelAusruestung::ColKorrekturMenge), 1) + QStringLiteral(" L")});
+            const double kw = a(ModelAusruestung::ColHeizleistung);
+            s.soll.append(Soll{tr("Heizleistung"), kw > 0.0 ? zahl(kw, 1) + QStringLiteral(" kW") : tr("nicht kalibriert")});
+            s.soll.append(Soll{tr("Faktor K"), zahl(Brauvorbereitung::faktorK(bh, anlageRow), 2)});
+        }
+        else
+        {
+            s.soll.append(Soll{tr("Brauanlage"), tr("keine gewählt")});
+        }
+        s.soll.append(Soll{tr("Aufheizrate"), zahl(e.aufheizrate, 1) + QStringLiteral(" K/min")});
+        s.soll.append(Soll{tr("Leitungswasser (Planung)"), grad(e.leitungswasser)});
+        s.soll.append(Soll{tr("Läuterruhe"), minuten(e.laeuterruhe)});
+        s.soll.append(Soll{tr("Nachguss / Anstellen"), grad(e.nachgussTemperatur) + QStringLiteral(" / ") + grad(e.anstellTemperatur)});
+        s.soll.append(Soll{tr("Toleranz / Kontrolle"), QStringLiteral("±") + zahl(e.toleranz, 1) + QStringLiteral(" K / ") +
+                                                           (e.kontrolleAbstand > 0.0 ? minuten(e.kontrolleAbstand) : tr("aus"))});
+        liste.append(s);
+    }
+
+    // 2 Aussentemperatur
     {
         Schritt s{};
         s.id = QStringLiteral("start.aussen");
@@ -1059,6 +1100,8 @@ bool Brauablauf::hatSpur(const Schritt &s, Brauhelfer *bh, const QVariant &sudId
     if (s.hatTimer() && mw->zeile(sudId, s.beginnSchritt, s.beginnGroesse) >= 0)
         return true;
     if (s.dauerSchritt >= 0 && mw->zeile(sudId, s.dauerSchritt, s.dauerGroesse) >= 0)
+        return true;
+    if (s.quittungSchritt >= 0 && mw->zeile(sudId, s.quittungSchritt, ModelMesswerte::GroesseBeginn) >= 0)
         return true;
     for (const Eingabe &ein : s.eingaben)
     {

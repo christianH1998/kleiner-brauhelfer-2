@@ -2044,6 +2044,28 @@ bool Database::update()
             db.commit();
         }
 
+        if (version == 2014)
+        {
+            // Abgefuellte Flaschen je Sud (ext-s20, Fork christianH1998). Nur eine neue Spalte,
+            // leer = bisheriges Verhalten (feste Flaschengroesse aus den Einstellungen). Idempotent wie 2010.
+            ++version;
+            qInfo(Brauhelfer::loggingCategory) << "Updating to version:" << version;
+            db.transaction();
+
+            bool fehlt = true;
+            QSqlQuery q = sqlExec(db, QStringLiteral("PRAGMA table_info(Sud)"));
+            while (q.next())
+                if (q.value(1).toString().compare(QStringLiteral("Flaschen"), Qt::CaseInsensitive) == 0)
+                    fehlt = false;
+            // Sud (Reihenfolge = Spalten-Enum ModelSud)
+            //  - Flaschen: "Groesse:Anzahl;..." Groesse in L mit Punkt, z. B. "0.5:20;0.33:12"
+            if (fehlt)
+                sqlExec(db, QStringLiteral("ALTER TABLE Sud ADD COLUMN Flaschen TEXT"));
+
+            sqlExec(db, QStringLiteral("UPDATE Global SET db_Version=%1").arg(version));
+            db.commit();
+        }
+
         return true;
     }
     catch (const std::exception& ex)

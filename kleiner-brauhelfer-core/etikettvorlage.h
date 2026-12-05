@@ -58,14 +58,15 @@ public:
         bool hopfen = false;
         bool zucker = false;     // Zucker zur Nachgaerung
         double mengeL = 0.0;     // abgefuellte Menge
-        double flascheL = 0.0;   // Flaschengroesse
+        double flascheL = 0.0;   // Flaschengroesse dieses Etiketts
+        QList<QPair<double, int>> flaschen; // ext-s20: abgefuellte Flaschen (Groesse L, Anzahl), leer = keine Angabe
         QDate abfuelldatum;
         int mhdMonate = 0;
         int bewertung = 0;       // 0 = keine, 1..5
     };
     // Daten eines Suds (ohne Flaschengroesse und MHD-Monate: Einstellungen der GUI)
     static Daten datenAusSud(Brauhelfer *bh, int sudRow);
-    // Bereich "Etikett": Flaschen, Flaschengroesse, MHD, MHDMonat, Zutaten, Allergene, Sterne
+    // Bereich "Etikett": Flaschen, Flaschengroesse, FlaschenListe, MHD, MHDMonat, Zutaten, Allergene, Sterne
     static QVariantMap kontext(const Daten &d);
     // Getreide eines Malz-/Zutatennamens (Gerste, wenn nichts erkannt); gluten = glutenhaltig nach LMIV
     static QString getreide(const QString &name, bool *gluten = nullptr, bool *erkannt = nullptr);

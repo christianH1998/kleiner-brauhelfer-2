@@ -3,8 +3,12 @@
 
 #include <QWidget>
 #include "settings.h"
+#include "modelsud.h"
 
 class SudObject;
+class QTableWidget;
+class QLabel;
+class QPushButton;
 
 namespace Ui {
 class TabAbfuellen;
@@ -58,12 +62,26 @@ private:
 private:
     void setAbfuellart(int art);
     double zuckerProLiterVorschlag() const;
+    // ext-s20: abgefuellte Flaschen je Groesse (Spalte Sud.Flaschen)
+    void flaschenAufbauen();
+    void flaschenAnzeigen();
+    void flaschenSpeichern();
+    void flaschenSchreiben(const QList<ModelSud::Flasche> &liste);
+    QList<ModelSud::Flasche> flaschenAusTabelle() const;
 
 private:
     Ui::TabAbfuellen *ui;
     SudObject *mSud;
     QByteArray mDefaultSplitterState;
     QByteArray mDefaultSplitterChartsState;
+    QTableWidget *mTblFlaschen = nullptr;
+    QLabel *mLblFlaschenRest = nullptr;
+    QPushButton *mBtnFlascheNeu = nullptr;
+    QPushButton *mBtnFlascheWeg = nullptr;
+    QPushButton *mBtnFlaschenVorschlag = nullptr;
+    bool mFlaschenAufbau = false;
+    double mZuckerProLiterFlasche = 0.0; // g je L fuer die Spalte Zucker je Flasche
+    double mSpeiseProLiterFlasche = 0.0; // mL je L fuer die Spalte Speise je Flasche
 };
 
 #endif // TABABFUELLEN_H

@@ -1534,7 +1534,17 @@ static int rundlaufEtiketten(Brauhelfer& bh, QTextStream& out)
     pruefe(etikett.value("Sterne").toString() == QString(4, QChar(0x2605)) + QChar(0x2606), QStringLiteral("Sterne"));
     Etikettvorlage::Daten leer;
     pruefe(Etikettvorlage::kontext(leer).isEmpty(), QStringLiteral("ohne Daten keine Etikett-Werte"));
-    ctx[QStringLiteral("Etikett")] = etikett;
+    // ext-s20: Flaschen je Groesse (Spalte Sud.Flaschen)
+    const QList<ModelSud::Flasche> fl = ModelSud::flaschenLesen(QStringLiteral("0.5:20; 0.33:12;x;0:3;1,0:2"));
+    pruefe(fl.size() == 2 && ModelSud::flaschenText(fl) == QStringLiteral("0.5:20;0.33:12") && ModelSud::flaschenAnzahl(fl) == 32
+               && nahe(ModelSud::flaschenLiter(fl), 13.96), QStringLiteral("Flaschen lesen/schreiben"));
+    daten.flaschen = {{0.5, 20}, {0.33, 12}};
+    daten.flascheL = 0.33;
+    const QVariantMap etikett2 = Etikettvorlage::kontext(daten);
+    out << "  Flaschen: " << etikett2.value("FlaschenListe").toString() << "\n";
+    pruefe(etikett2.value("Flaschen").toString() == QStringLiteral("32") && !etikett2.value("FlaschenListe").toString().isEmpty()
+               && etikett2.value("Flaschengroesse").toString().startsWith(QStringLiteral("0")), QStringLiteral("Flaschenliste im Etikett"));
+    ctx[QStringLiteral("Etikett")] = etikett2;
     int mitZutaten = 0;
     for (int row = 0; row < bh.modelSud()->rowCount(); ++row)
         mitZutaten += Etikettvorlage::kontext(Etikettvorlage::datenAusSud(&bh, row)).contains(QStringLiteral("Zutaten")) ? 1 : 0;

@@ -2,7 +2,7 @@
 
 Fachliche und funktionale Spezifikation für einen **eigenständigen Brautag-Begleiter** (Zielplattform: Android-App „Braumeister“). Die Datei ist in sich abgeschlossen. Sie beschreibt Wissen, Formeln, Datenmodell, Ablauflogik und Bedienkonzept, aber keine Programmstruktur.
 
-- Stand: 2026-12-04, Version 0.5 (nach den Stufen S16a, S16b, den Korrekturen aus dem ersten Anwendertest S16c und dem abschließenden Anwendertest). Wird nach jeder Umsetzungsstufe ergänzt (Abschnitt 13).
+- Stand: 2026-12-05, Version 0.8 (nach der Referenzumsetzung des Braumodus, der Startseite mit Geräten und Wärmemodellen sowie dem Schritt „Brauanlage und Einstellungen“). Wird nach jeder Umsetzungsstufe ergänzt (Abschnitt 13).
 - Referenz: Die Inhalte stammen aus dem Desktop-Programm *kleiner-brauhelfer-2* (Fork) und werden dort als „Braumodus“ umgesetzt. Die App soll **ganz eigenständig** arbeiten, also mit eigener Rezepteingabe und eigener Rechnung, ohne Datenaustausch mit dem Desktop.
 - Kennzeichnung der Herkunft: **[C]** entspricht dem Referenzprogramm · **[Q]** in Quelle geprüft · **[S]** nur Sekundärquelle · **[A]** eigene Ableitung · **[U]** ungeklärte Annahme/Richtwert.
 - Einheiten: Volumen in L (bei 20 °C, wenn nicht anders gesagt), Masse in kg (Malz) bzw. g (Hopfen), Temperatur in °C, Extrakt in °P (Masseprozent), Zeit in min, Leistung in kW.
@@ -330,6 +330,7 @@ Schritte entfallen, wenn das Rezept sie nicht enthält. Die Codes beziehen sich 
 
 | Nr | Phase | Schritt | Art | Anweisung / Soll | Protokoll | Fenster |
 |---|---|---|---|---|---|---|
+| 0 | Start | Brauanlage und Einstellungen | H | Kennwerte der gewählten Anlage auf einen Blick: Anlage, Verfahren/Kühlung, Sudhausausbeute, Verdampfung, Korrekturen Wasser/Menge, Heizleistung (oder „nicht kalibriert“), Faktor K, Aufheizrate, Leitungswassertemperatur, Läuterruhe, Nachguss-/Anstelltemperatur, Toleranzen. Anlage hier wählbar (Wechsel rechnet das Rezept und den Ablauf neu) und bearbeitbar. Quittieren ⇒ einmalig Startseite 5.7 | 16/Beginn (Quittung) | |
 | 1 | Start | Außentemperatur | M | – | 1/T | |
 | 2 | Hauptguss | Wasser abmessen und Temperatur messen | M | HG L, Füllhöhe cm. Mit der Eingabe der Wassertemperatur erscheinen sofort Soll-Aufheizzeit und „Einmaischen ≈ hh:mm“. **Tipp:** Warmes Trinkwasser aus der Warmwasserbereitung (Boiler, Durchlauferhitzer, Heizungs-Warmwasser) verkürzt das Aufheizen deutlich, z. B. 15,5 L auf 60,8 °C: ab 12 °C ≈ 49 min, ab 45 °C ≈ 16 min (1 K/min). Nie Wasser aus dem Heizkreislauf verwenden; Leitung vorher kurz laufen lassen. | 3/V, 3/T | |
 | 3 | Hauptguss | Aufheizen auf Einmaischtemperatur | A | Ziel = Wassertemperatur der Einmaisch-Zeile | 3/BeginnAufheizen, 3/DauerAufheizen | ja |
@@ -423,9 +424,9 @@ Alle Aufgaben lassen sich einzeln abschalten, die Dauer ist einstellbar. Eigene 
 Beispiel: siehe 11.3.
 
 ### 5.7 Startseite „Brautag vorbereiten“
-Erscheint vor Schritt 1, solange für den Sud noch kein Schritt protokolliert ist; danach jederzeit über „Vorbereitung“ erreichbar (Anlage dann nicht mehr wählbar). Drei Reiter:
+Erscheint einmalig nach der Quittung von Schritt 0 „Brauanlage und Einstellungen“ (auch beim Überspringen von Schritt 0), nicht beim Zurückgehen und nicht beim Fortsetzen. Die Anlage ist hier nicht wählbar (Auswahl in Schritt 0). Drei Reiter:
 
-1. **Übersicht:** Anlage (Auswahl; eine Änderung rechnet das Rezept mit der neuen Anlage und erzeugt den Ablauf neu), Kurzbeschreibung, Verfahren, Kühlung, Knopf „Stückliste“. Rezeptkennzahlen: Anstellmenge, Stammwürze, IBU, Farbe, Schüttung, Hauptguss (mit „x L bei y °C einmaischen“), Nachguss (L, °C), Pfannevollwürze, Kochdauer, Hopfengaben (Name, g, Zeitpunkt), Hefe. Zeitplan bei Beginn jetzt: Läutern ab, Kochen ab, Kühlen ab, Ende (ggf. „morgen hh:mm“); ohne Kühler der Hinweis, dass meist am Folgetag angestellt wird. Behälterbedarf (siehe unten).
+1. **Übersicht:** Anlage (Anzeige), Kurzbeschreibung, Verfahren, Kühlung, Knopf „Stückliste“. Rezeptkennzahlen: Anstellmenge, Stammwürze, IBU, Farbe, Schüttung, Hauptguss (mit „x L bei y °C einmaischen“), Nachguss (L, °C), Pfannevollwürze, Kochdauer, Hopfengaben (Name, g, Zeitpunkt), Hefe. Zeitplan bei Beginn jetzt: Läutern ab, Kochen ab, Kühlen ab, Ende (ggf. „morgen hh:mm“); ohne Kühler der Hinweis, dass meist am Folgetag angestellt wird. Behälterbedarf (siehe unten).
 2. **Geräte je Brauschritt:** Tabelle aller Geräte der Anlage mit „vorhanden“, „einsetzen“ (0 = nicht) und einem Haken je Brauschritt. Vorschlag aus dem Standard-Einsatz; Zwischenbehälter nur beim Verfahren Ein-Topf mit Läutereinsatz. Knöpfe „Vorschlag wiederherstellen“ und „Behälterzahl nach Bedarf“.
 3. **Checkliste vor Schritt 1:** aus der Zuordnung erzeugt; Haken werden sofort protokolliert.
 
@@ -567,6 +568,7 @@ Ein Messwert ist eine Zeile:
 | 13 | Whirlpool |
 | 14 | Kühlen |
 | 15 | Läuterruhe |
+| 16 | Brauanlage und Einstellungen geprüft (Quittung von Schritt 0, Größe Beginn) |
 | 100 + n | Maischplan-Zeile n |
 | 200 + n | Hopfengabe n |
 | 300 + n | weitere Zutat n |
@@ -733,6 +735,7 @@ Weitere Annahmen:
 - Rate 1 K/min, Heizleistung 3 kW, Kochdauer 70 min, Whirlpool 20 min
 - Richtzeit Handgriff: Außentemperatur 2 min, sonst 5 min (Abmaischen 10 min); Läutern 60 min, Kühlen 30 min
 - Läuterruhe hier 15 min eingestellt (Standard ab v0.4: 30 min; dann verschieben sich alle Uhrzeiten ab 11:04 um 15 min)
+- Ohne Schritt 0 „Brauanlage und Einstellungen“ (ab v0.8, Richtzeit 2 min; mit ihm verschieben sich alle Uhrzeiten um 2 min)
 - Start 08:00
 
 | Beginn | Phase | Schritt | Art | Dauer |
@@ -811,6 +814,7 @@ Ungeprüfte Annahmen, vor einer Veröffentlichung mit Fachliteratur abzugleichen
 | 2026-12-04 | 0.5 | Abschließender Anwendertest: erste Rastkontrolle nach eingestelltem Abstand, Werte nach „Zurück“ (auch übernommene Sollwerte) wieder im Feld, lauter Weckton bis zur Quittung, Countdown-Schritte enden nur per bewusstem Tippen, Liste der eingetragenen Werte, eigener Messton |
 | 2026-12-05 | 0.6 | Startseite „Brautag vorbereiten“ (5.7), eingesetzte Geräte je Sud (7.1), Plausibilitätsprüfung aller Eingaben (7.2), Code 500 + n |
 | 2026-12-05 | 0.7 | Wärmemodelle (4.8a), DMS-Schätzung (4.8b), Ablauf je Verfahren und Kühlart (5.8), Nebenaufgaben 11/12 und gerätebezogene Reinigung, Heizquellen-Schalter (8.1, Code 10000 + Gerät-ID), Größe 11 „Deckel ab“, Faktor K (9.2) |
+| 2026-12-05 | 0.8 | Schritt 0 „Brauanlage und Einstellungen“ (5.2, Code 16), Startseite 5.7 einmalig danach, Anlage nur noch in Schritt 0 wählbar |
 | 2026-11-29 | 0.4 | Anwendertest: Läuterruhe 30 min, Farbmalz in der Läuterruhe, Nachguss-Warmwasser erst in der Läuterruhe, Abwiegelisten und Hopfen-Stückelung (4.10), Messknopf und Anzeige der nächsten Kontrolle, frühes Kochende (siehe 13.3) |
 
 ### 13.1 Erkenntnisse aus der Referenzumsetzung (S16a)

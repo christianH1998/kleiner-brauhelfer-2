@@ -89,6 +89,7 @@ public:
         int dauerSchritt = -1;
         int dauerGroesse = -1;
         int kontrollSchritt = -1;   // Schritt-Code fuer Zwischenwerte
+        int quittungSchritt = -1;   // ext-s20: Quittung als Zeitstempel (GroesseBeginn), z. B. SchrittAnlage
         Trigger trigger = Trigger::Keiner;
         bool abschluss = false;     // letzter Schritt ("Sud gebraut")
         // Zugabe waehrend des Schritts (Farbmalz in der Laeuterruhe): Erinnerung nach zugabeNach min,

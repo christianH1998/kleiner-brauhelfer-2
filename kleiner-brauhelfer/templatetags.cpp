@@ -229,7 +229,11 @@ void TemplateTags::erstelleTagListe(QVariantMap &ctx, int sudRow)
             zeile(QObject::tr("Abgefüllte Menge"), zahl(menge, 1), zahl(d(ModelSud::ColMenge), 1), QStringLiteral("L"),
                   mw->wert(sudId, ModelMesswerte::SchrittAbfuellen, ModelMesswerte::GroesseVolumen).isValid()
                       ? QObject::tr("gemessen (Protokoll)") : QObject::tr("aus Jungbiermenge (Eingabe Abfüllen)"));
-            if (flasche > 0.0 && !spunden && art != static_cast<int>(Brauhelfer::Abfuellart::Zwangskarbonisierung))
+            const QList<ModelSud::Flasche> flaschenListe = ModelSud::flaschenLesen(ms->data(sudRow, ModelSud::ColFlaschen).toString());
+            if (!flaschenListe.isEmpty())
+                zeile(QObject::tr("Flaschen"), ModelSud::flaschenAnzeige(flaschenListe), QString(),
+                      QObject::tr("%1 Stück").arg(ModelSud::flaschenAnzahl(flaschenListe)), QObject::tr("Eingabe Abfüllen"));
+            else if (flasche > 0.0 && !spunden && art != static_cast<int>(Brauhelfer::Abfuellart::Zwangskarbonisierung))
                 zeile(QObject::tr("Flaschen à %1 L").arg(zahl(flasche, 2)), zahl(menge / flasche, 0), QString(), QObject::tr("Stück"), berechnet);
             QString herkunftAlk;
             if (sgp)

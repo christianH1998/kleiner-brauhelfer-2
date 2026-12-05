@@ -1453,3 +1453,50 @@ Tests: --rundlauf-etiketten erweitert (Zutatenliste, Allergene, Flaschen, MHD, S
 Sude der Testdatenbank). App-Test: Platzhalterwerte im Dialog, zwei weitere Motive (Bogenanzeige
 28 Etiketten ⇒ 2 Bögen), PDF mit Motiven in der richtigen Reihenfolge und "26 / 28" auf dem
 nummerierten Motiv, Rückfrage "Zeile 2, Spalte 2"; Datenbank unverändert, INI zurückgesetzt. Hinweis: Übersetzungen (translations/*.ts) sind nicht aktualisiert.
+
+
+Stufe S20 – Bugfix: Braumodus Schritt 1, Flaschen je Sud                         2026-12-05
+==========================================================================================
+Datenbank 2015 (neue Spalte Sud.Flaschen). Beim ersten Öffnen fragt das Programm wie gewohnt
+nach der Aktualisierung; bestehende Sude bleiben unverändert (ohne Flaschen = wie bisher).
+
+Braumodus:
+  - Neuer Schritt 1 "Brauanlage und Einstellungen": zeigt Anlage, Verfahren/Kühlung,
+    Sudhausausbeute, Verdampfung, Korrekturen, Heizleistung (oder "nicht kalibriert"),
+    Faktor K, Aufheizrate, Leitungswasser, Läuterruhe, Nachguss/Anstellen und Toleranzen.
+    Darunter Auswahl der Anlage und "Anlage bearbeiten…" (öffnet den Dialog Ausrüstung).
+    Wird quittiert; die Uhrzeit steht im Brauprotokoll ("Brauanlage und Einstellungen geprüft").
+  - Danach erscheint einmalig die Seite "Brautag vorbereiten" (wie bisher; die Anlage ist
+    dort nicht mehr wählbar). Der Knopf "Vorbereitung" in der Kopfzeile entfällt.
+  - Schritt 2 ist die Außentemperatur. "Zurück" auf Schritt 1 nimmt die Quittung zurück.
+
+Flaschen je Sud (Reiter Abfüllen):
+  - Neue Tabelle "Abgefüllte Flaschen" mit Größe und Anzahl je Zeile (z. B. 40 × 0,5 L und
+    12 × 0,33 L), daneben Menge, Zucker je Flasche und Speise je Flasche je Größe.
+  - "Vorschlag": alle Flaschen aus der abgefüllten Menge und der Standard-Flaschengröße.
+    "+": weitere Größe mit der noch nicht verteilten Menge. "−": gewählte Zeile entfernen.
+  - Anzeige "noch nicht verteilt: x L" bzw. "x L mehr als die abgefüllte Menge".
+  - Das bisherige Feld heißt jetzt "Standard-Flaschengröße" und wird sofort gespeichert
+    (vorher erst beim Beenden; Etiketten und Ansichten sahen bis dahin den alten Wert).
+  - "Anzahl Flaschen" zeigt die Summe der Tabelle, ohne Einträge wie bisher Menge ÷ Größe.
+  - Brauprotokoll-Ansicht (Fertiges Bier): Zeile "Flaschen" mit der Liste.
+  - Kopieren eines Suds übernimmt die Flaschen nicht, Teilen auch nicht (neu verteilen).
+  - Export ins Format 2009 entfernt die Spalte und nennt die Anzahl der betroffenen Sude.
+
+Etiketten:
+  - Umschalter "Etiketten für alle Flaschen des Suds": aus = Anzahl frei wie bisher; an = je
+    Flaschengröße so viele Etiketten wie Flaschen (Anzahl gesperrt, Summe angezeigt). Je
+    Größe ist eine Vorlage wählbar (Standard: Vorlage des Suds). Gilt im Bogenraster und im
+    freien Druck. Einstellung je Sud in den Einstellungen.
+  - {{Etikett.Flaschengroesse}} gilt je Druckauftrag (Größe der Flaschen bzw. des Motivs),
+    {{Etikett.Flaschen}} ist die Gesamtzahl der eingetragenen Flaschen,
+    neu {{Etikett.FlaschenListe}} = "40 × 0,5 L, 12 × 0,33 L".
+  - Weitere Motive: neue Spalte "Flasche" (Standard oder eine Größe des Suds).
+
+Tests: Migration 2014 → 2015 (Testdatenbank-Kopie), Regressionsvergleich aller Sude ohne
+Änderung (nur neues Feld Sud.Flaschen), --rundlauf-etiketten erweitert (Flaschen lesen/
+schreiben, Liste, Summe), --rundlauf-braumodus, Export 2009 geprüft. App-Test: Migration beim
+Öffnen, Vorschlag 79 × 0,25 L, Anzahl ändern, zweite Größe, Mehrmenge-Hinweis, Etiketten für
+alle Flaschen (79 Etiketten ⇒ 4 Bögen); nicht gespeichert, Datenbank und INI zurückgesetzt.
+Nicht in der App geprüft: PDF mit unterschiedlichen Flaschengrößen je Auftrag.
+Hinweis: Übersetzungen (translations/*.ts) sind nicht aktualisiert.

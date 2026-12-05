@@ -9,6 +9,7 @@
 #include "brauvorbereitung.h"
 
 class SudObject;
+class QComboBox;
 class QLabel;
 class QLineEdit;
 class QPushButton;
@@ -64,6 +65,10 @@ private slots:
     void neuBeginnen();
     // Startseite (ext-s18b): Uebersicht, Geraete je Brauschritt, Checkliste
     void vorbereitungZeigen();
+    // ext-s20: Schritt 1 "Brauanlage und Einstellungen"
+    void anlageLeisteAktualisieren();
+    void anlageGewaehlt(int index);
+    void anlageBearbeiten();
     // Heizquellen-Schalter (ext-s18c)
     void heizUmschalten();
 
@@ -170,7 +175,9 @@ private:
     QLabel *mLblSud;
     QLabel *mLblBrautag;
     QToolButton *mBtnEinstellungen;
-    QToolButton *mBtnVorbereitung = nullptr;
+    QWidget *mAnlageLeiste = nullptr;
+    QComboBox *mCbAnlage = nullptr;
+    bool mAnlageAufbau = false;
     // Heizquellen-Schalter (ext-s18c): ein Knopf je Stueck einer eingeplanten Heizquelle
     QWidget *mHeizLeiste = nullptr;
     QHBoxLayout *mHeizLayout = nullptr;

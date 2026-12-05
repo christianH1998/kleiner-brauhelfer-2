@@ -5,6 +5,7 @@
 #include <math.h>
 #include <qmath.h>
 #include "biercalc.h"
+#include <QLocale>
 
 ModelSud::ModelSud(Brauhelfer *bh, const QSqlDatabase &db) :
     SqlTableModel(bh, db),
@@ -1857,4 +1858,57 @@ bool ModelSud::setzeMesswert(int row, int schritt, int groesse, const QVariant &
             setData(row, sudCol, istVorbelegung(row, sudCol));
     }
     return warGemessen;
+}
+
+QList<ModelSud::Flasche> ModelSud::flaschenLesen(const QString &text)
+{
+    QList<Flasche> liste;
+    const QStringList teile = text.split(QLatin1Char(';'), Qt::SkipEmptyParts);
+    for (const QString &teil : teile)
+    {
+        const QStringList ga = teil.split(QLatin1Char(':'));
+        if (ga.size() != 2)
+            continue;
+        bool ok1 = false, ok2 = false;
+        Flasche f;
+        f.groesse = ga[0].trimmed().toDouble(&ok1);
+        f.anzahl = ga[1].trimmed().toInt(&ok2);
+        if (ok1 && ok2 && f.groesse > 0.0 && f.anzahl >= 0)
+            liste.append(f);
+    }
+    return liste;
+}
+
+QString ModelSud::flaschenText(const QList<Flasche> &liste)
+{
+    QStringList teile;
+    for (const Flasche &f : liste)
+        if (f.groesse > 0.0)
+            teile << QString::number(f.groesse, 'g', 6) + QLatin1Char(':') + QString::number(f.anzahl);
+    return teile.join(QLatin1Char(';'));
+}
+
+QString ModelSud::flaschenAnzeige(const QList<Flasche> &liste)
+{
+    const QLocale loc;
+    QStringList teile;
+    for (const Flasche &f : liste)
+        teile << QStringLiteral("%1 × %2 L").arg(f.anzahl).arg(loc.toString(f.groesse, 'f', std::fabs(f.groesse * 10.0 - std::round(f.groesse * 10.0)) < 1e-6 ? 1 : 2));
+    return teile.join(QStringLiteral(", "));
+}
+
+int ModelSud::flaschenAnzahl(const QList<Flasche> &liste)
+{
+    int n = 0;
+    for (const Flasche &f : liste)
+        n += f.anzahl;
+    return n;
+}
+
+double ModelSud::flaschenLiter(const QList<Flasche> &liste)
+{
+    double l = 0.0;
+    for (const Flasche &f : liste)
+        l += f.groesse * f.anzahl;
+    return l;
 }

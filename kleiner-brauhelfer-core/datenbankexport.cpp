@@ -120,7 +120,9 @@ QList<QPair<QString, QString>> DatenbankExport::neueSpalten()
         {QStringLiteral("Ausruestung"), QStringLiteral("Kuehlart")},
         {QStringLiteral("Ausruestung"), QStringLiteral("FuellgradGaerung")},
         {QStringLiteral("Ausruestung"), QStringLiteral("FuellgradUmfuellen")},
-        {QStringLiteral("Ausruestung"), QStringLiteral("Kurzbeschreibung")}};
+        {QStringLiteral("Ausruestung"), QStringLiteral("Kurzbeschreibung")},
+        // 2015
+        {QStringLiteral("Sud"), QStringLiteral("Flaschen")}};
 }
 
 QStringList DatenbankExport::neueTabellen()
@@ -182,6 +184,8 @@ QStringList DatenbankExport::verluste(const QString &quelle, QString *fehler)
     spalte(QStringLiteral("Ausruestung"), QStringLiteral("Verfahren"), QStringLiteral("Verfahren<>0 OR Kuehlart<>0 OR ABS(FuellgradGaerung-80)>1e-9 "
                                                                                     "OR ABS(FuellgradUmfuellen-90)>1e-9 OR (Kurzbeschreibung IS NOT NULL AND Kurzbeschreibung<>'')"),
            tr("Anlagen mit Verfahren, Kühlart, Füllgraden oder Kurzbeschreibung: %1"));
+    spalte(QStringLiteral("Sud"), QStringLiteral("Flaschen"), QStringLiteral("Flaschen IS NOT NULL AND Flaschen<>''"),
+           tr("Sude mit abgefüllten Flaschen je Größe: %1"));
     return liste;
 }
 

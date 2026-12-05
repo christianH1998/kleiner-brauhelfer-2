@@ -121,6 +121,7 @@ DlgEtikett::DlgEtikett(QWidget *parent) :
     bogenAufbauen(ui->verticalLayout);
     vorlageAufbauen(ui->verticalLayout);
     motiveAufbauen(ui->verticalLayout);
+    flaschenAufbauen(ui->verticalLayout);
 
     // Aenderungen an der Vorlagendatei (z. B. Speichern in Inkscape) automatisch anzeigen
     mWatcher = new QFileSystemWatcher(this);
@@ -203,6 +204,7 @@ void DlgEtikett::onTableSelectionChanged(const QItemSelection &selected)
 
 void DlgEtikett::updateAll()
 {
+    flaschenLaden();
     motiveLaden();
     updateValues();
     updateTemplateFilePath();
@@ -322,9 +324,17 @@ void DlgEtikett::updateTemplateTags()
     {
         // ext-s19c: Flaschen, MHD, Zutaten, Allergene, Sterne
         Etikettvorlage::Daten d = Etikettvorlage::datenAusSud(bh, mSud->row());
-        d.flascheL = gSettings->value(QStringLiteral("TabAbfuellen/FlaschenGroesse"), 0.5).toDouble();
+        // ext-s20: Standard = erste Flaschengroesse des Suds, sonst Standardgroesse im Reiter Abfuellen
+        d.flascheL = d.flaschen.isEmpty() ? gSettings->value(QStringLiteral("TabAbfuellen/FlaschenGroesse"), 0.5).toDouble()
+                                          : d.flaschen.first().first;
         d.mhdMonate = gSettings->valueInGroup(GruppeEtikett, "MHDMonate", 6).toInt();
+        mEtikettDaten = d;
+        mEtikettDatenOk = true;
         mTemplateTags[QStringLiteral("Etikett")] = Etikettvorlage::kontext(d);
+    }
+    else
+    {
+        mEtikettDatenOk = false;
     }
     mTemplateTags[QStringLiteral("N")] = "N";
     mTemplateTags[QStringLiteral("n")] = "n";
@@ -554,35 +564,53 @@ void DlgEtikett::onPrinterPaintRequested(QPrinter *printer)
     int labelDistHor = static_cast<int>(ui->tbAbstandHor->value() * faktorPxPerMM);
     int labelDistVert = static_cast<int>(ui->tbAbstandVert->value() * faktorPxPerMM);
 
-    QFile file(mTemplateFilePath);
-    if (!file.exists())
-        return;
-    if (!file.open(QIODevice::ReadOnly | QIODevice::Text))
-        return;
-    QString svg_template = file.readAll();
-    file.close();
+    // ext-s20: Auftraege (bei "alle Flaschen" je Flaschengroesse eine Vorlage und Anzahl)
+    const QList<Motiv> auftraege = druckAuftraege();
+    int anzahl = 0;
+    for (const Motiv &a : auftraege)
+        anzahl += a.anzahl;
 
     SvgView svgView;
-
     QString currentPath = QDir::currentPath();
-    QDir::setCurrent(QFileInfo(mTemplateFilePath).absolutePath());
-
     Mustache::Renderer mustacheRenderer;
-    mTemplateTags[QStringLiteral("N")] = ui->tbAnzahl->value();
-    bool constSvg = !svg_template.contains(QStringLiteral("{{n}}"));
-    if (constSvg)
-    {
-        Mustache::QtVariantContext context(mTemplateTags);
-        QString svg = mustacheRenderer.render(svg_template, &context);
-        svgView.load(svg.toUtf8());
-    }
+    mTemplateTags[QStringLiteral("N")] = anzahl;
+    QString svg_template;
+    bool constSvg = true;
+    int auftrag = -1;
+    int auftragEnde = 0;
+    auto auftragLaden = [&]() {
+        svg_template.clear();
+        etikettFlasche(auftraege[auftrag].flasche);
+        QFile file(auftraege[auftrag].pfad);
+        if (file.open(QIODevice::ReadOnly | QIODevice::Text))
+        {
+            svg_template = QString::fromUtf8(file.readAll());
+            file.close();
+        }
+        QDir::setCurrent(QFileInfo(auftraege[auftrag].pfad).absolutePath());
+        constSvg = !svg_template.contains(QStringLiteral("{{n}}"));
+        if (svg_template.isEmpty())
+            svgView.clear();
+        else if (constSvg)
+        {
+            Mustache::QtVariantContext context(mTemplateTags);
+            svgView.load(mustacheRenderer.render(svg_template, &context).toUtf8());
+        }
+    };
 
     int x = 0, y = 0;
     QPainter painter(printer);
     QPen outline(Qt::darkRed, 0.5*faktorPxPerMM, Qt::DashDotDotLine);
     QColor bgColor = data(ModelEtiketten::ColHintergrundfarbe).toUInt();
-    for (int i = 0; i < ui->tbAnzahl->value(); i++)
+    for (int i = 0; i < anzahl; i++)
     {
+        while (i >= auftragEnde && auftrag + 1 < auftraege.size())
+        {
+            ++auftrag;
+            auftragEnde += auftraege[auftrag].anzahl;
+            if (auftraege[auftrag].anzahl > 0)
+                auftragLaden();
+        }
         if (x + labelWidth > printer->width())
         {
             x = 0.0;
@@ -614,7 +642,7 @@ void DlgEtikett::onPrinterPaintRequested(QPrinter *printer)
             painter.drawLine(rect.right() + outline.width(), 0, rect.right() + outline.width(), printer->height());
         }
 
-        if (!constSvg)
+        if (!constSvg && !svg_template.isEmpty())
         {
             mTemplateTags[QStringLiteral("n")] = i + 1;
             Mustache::QtVariantContext context(mTemplateTags);
@@ -645,8 +673,9 @@ void DlgEtikett::onPrinterPaintRequested(QPrinter *printer)
 
     QDir::setCurrent(currentPath);
 
-    mTemplateTags.remove(QStringLiteral("N"));
-    mTemplateTags.remove(QStringLiteral("n"));
+    etikettFlasche(0.0);
+    mTemplateTags[QStringLiteral("N")] = "N";
+    mTemplateTags[QStringLiteral("n")] = "n";
 
     if(parent)
         parent->setEnabled(true);
@@ -780,10 +809,16 @@ void DlgEtikett::updateValues()
     }
     const bool vorlage = ui->cbAuswahl->currentIndex() != 0;
     ui->groupBox_5->setEnabled(vorlage);
+    if (mBoxFlaschen)
+        mBoxFlaschen->setEnabled(vorlage && mSud->row() >= 0);
     ui->groupBox_3->setEnabled(vorlage);
     ui->groupBox->setEnabled(mSud->row() >= 0);
-    if (!ui->tbAnzahl->hasFocus())
+    if (alleFlaschen())
+        ui->tbAnzahl->setValue(ModelSud::flaschenAnzahl(sudFlaschen()));
+    else if (!ui->tbAnzahl->hasFocus())
         ui->tbAnzahl->setValue(data(ModelEtiketten::ColAnzahl).toInt());
+    ui->tbAnzahl->setEnabled(!alleFlaschen());
+    ui->tbAnzahl->setToolTip(alleFlaschen() ? tr("Anzahl aus den abgefüllten Flaschen (Reiter Abfüllen)") : QString());
     if (!ui->tbLabelBreite->hasFocus())
         ui->tbLabelBreite->setValue(data(ModelEtiketten::ColBreite).toDouble());
     if (!ui->tbLabelHoehe->hasFocus())
@@ -1254,6 +1289,11 @@ void DlgEtikett::bogenFuellen()
 {
     if (!rasterAktiv())
         return;
+    if (alleFlaschen())
+    {
+        QMessageBox::information(this, windowTitle(), tr("Bei „Etiketten für alle Flaschen des Suds“ ergibt sich die Anzahl aus dem Reiter Abfüllen."));
+        return;
+    }
     const int frei = bogen().proBogen() - startIndex() - motiveAnzahl();
     if (frei <= 0)
     {
@@ -1298,15 +1338,7 @@ void DlgEtikett::druckenImRaster(QPrinter *printer)
     // Auftraege: Vorlage des Suds, danach die weiteren Motive (ext-s19c)
     QList<Motiv> auftraege;
     if (!mTestbogen)
-    {
-        auftraege.append({mTemplateFilePath, ui->tbAnzahl->value()});
-        for (const Motiv &m : std::as_const(mMotive))
-        {
-            const QString pfad = motivPfad(m.pfad);
-            if (!pfad.isEmpty() && m.anzahl > 0)
-                auftraege.append({pfad, m.anzahl});
-        }
-    }
+        auftraege = druckAuftraege();
     int anzahl = mTestbogen ? n : 0;
     for (const Motiv &a : std::as_const(auftraege))
         anzahl += a.anzahl;
@@ -1321,6 +1353,7 @@ void DlgEtikett::druckenImRaster(QPrinter *printer)
     int auftragEnde = 0;
     auto auftragLaden = [&]() {
         svg_template.clear();
+        etikettFlasche(auftraege[auftrag].flasche);
         QFile file(auftraege[auftrag].pfad);
         if (file.open(QIODevice::ReadOnly | QIODevice::Text))
         {
@@ -1427,6 +1460,7 @@ void DlgEtikett::druckenImRaster(QPrinter *printer)
     painter.end();
 
     QDir::setCurrent(currentPath);
+    etikettFlasche(0.0);
     mTemplateTags[QStringLiteral("N")] = "N";
     mTemplateTags[QStringLiteral("n")] = "n";
     if (parent)
@@ -1568,7 +1602,7 @@ void DlgEtikett::platzhalterAktualisieren()
         if (p.pfad == QStringLiteral("n"))
             wert = tr("1, 2, 3 …");
         else if (p.pfad == QStringLiteral("N"))
-            wert = QString::number(ui->tbAnzahl->value());
+            wert = QString::number(gesamtAnzahl());
         else
             wert = Etikettvorlage::wert(mTemplateTags, p.pfad).toString();
         QTreeWidgetItem *item = new QTreeWidgetItem(g, {p.platzhalter(), wert.isEmpty() ? tr("(leer)") : wert});
@@ -1896,10 +1930,12 @@ void DlgEtikett::motiveAufbauen(QVBoxLayout *layout)
                                   "{{N}} ist die Gesamtzahl."), mBoxMotive);
     intro->setWordWrap(true);
     v->addWidget(intro);
-    mTblMotive = new QTableWidget(0, 2, mBoxMotive);
-    mTblMotive->setHorizontalHeaderLabels({tr("Vorlage"), tr("Anzahl")});
+    mTblMotive = new QTableWidget(0, 3, mBoxMotive);
+    mTblMotive->setHorizontalHeaderLabels({tr("Vorlage"), tr("Anzahl"), tr("Flasche")});
     mTblMotive->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
     mTblMotive->horizontalHeader()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
+    mTblMotive->horizontalHeader()->setSectionResizeMode(2, QHeaderView::ResizeToContents);
+    mTblMotive->horizontalHeaderItem(2)->setToolTip(tr("Flaschengröße für {{Etikett.Flaschengroesse}} auf diesem Motiv"));
     mTblMotive->verticalHeader()->setVisible(false);
     mTblMotive->setSelectionBehavior(QAbstractItemView::SelectRows);
     mTblMotive->setSelectionMode(QAbstractItemView::SingleSelection);
@@ -1953,6 +1989,7 @@ void DlgEtikett::motiveLaden()
             Motiv m;
             m.pfad = o.value(QStringLiteral("pfad")).toString();
             m.anzahl = o.value(QStringLiteral("anzahl")).toInt(1);
+            m.flasche = o.value(QStringLiteral("flasche")).toDouble(0.0);
             if (!m.pfad.isEmpty())
                 mMotive.append(m);
         }
@@ -1974,7 +2011,12 @@ void DlgEtikett::motiveSpeichern()
     }
     QJsonArray arr;
     for (const Motiv &m : std::as_const(mMotive))
-        arr.append(QJsonObject{{QStringLiteral("pfad"), m.pfad}, {QStringLiteral("anzahl"), m.anzahl}});
+    {
+        QJsonObject o{{QStringLiteral("pfad"), m.pfad}, {QStringLiteral("anzahl"), m.anzahl}};
+        if (m.flasche > 0.0)
+            o.insert(QStringLiteral("flasche"), m.flasche);
+        arr.append(o);
+    }
     gSettings->setValueInGroup(GruppeEtikett, schluessel, QString::fromUtf8(QJsonDocument(arr).toJson(QJsonDocument::Compact)));
 }
 
@@ -1999,7 +2041,10 @@ int DlgEtikett::motiveAnzahl() const
 
 int DlgEtikett::gesamtAnzahl() const
 {
-    return ui->tbAnzahl->value() + motiveAnzahl();
+    int summe = 0;
+    for (const Motiv &a : druckAuftraege())
+        summe += a.anzahl;
+    return summe;
 }
 
 void DlgEtikett::motiveAnzeigen()
@@ -2040,6 +2085,28 @@ void DlgEtikett::motiveAnzeigen()
         sb->setRange(0, 999);
         sb->setValue(mMotive[row].anzahl);
         mTblMotive->setCellWidget(row, 1, sb);
+        // ext-s20: Flaschengroesse je Motiv
+        ComboBox *cbF = new ComboBox(mTblMotive);
+        cbF->addItem(tr("Standard"), 0.0);
+        QList<double> groessen;
+        for (const ModelSud::Flasche &f : sudFlaschen())
+            if (!groessen.contains(f.groesse))
+                groessen.append(f.groesse);
+        if (mMotive[row].flasche > 0.0 && !groessen.contains(mMotive[row].flasche))
+            groessen.append(mMotive[row].flasche);
+        for (double g : std::as_const(groessen))
+        {
+            cbF->addItem(QStringLiteral("%1 L").arg(QLocale().toString(g, 'f', 2)), g);
+            if (std::fabs(g - mMotive[row].flasche) < 1e-9)
+                cbF->setCurrentIndex(cbF->count() - 1);
+        }
+        mTblMotive->setCellWidget(row, 2, cbF);
+        connect(cbF, &QComboBox::activated, this, [this, cbF, row](int index) {
+            if (row >= mMotive.size())
+                return;
+            mMotive[row].flasche = cbF->itemData(index).toDouble();
+            motiveSpeichern();
+        });
         connect(cb, &QComboBox::activated, this, [this, cb, row](int index) {
             if (row >= mMotive.size())
                 return;
@@ -2061,4 +2128,198 @@ void DlgEtikett::motiveAnzeigen()
     mLblMotive->setText(info);
     mLblMotive->setVisible(!info.isEmpty());
     bogenAnzeigen();
+}
+
+QString DlgEtikett::flaschenSchluessel(double groesse)
+{
+    return QString::number(groesse, 'g', 6);
+}
+
+QList<ModelSud::Flasche> DlgEtikett::sudFlaschen() const
+{
+    if (mSud->row() < 0)
+        return {};
+    return ModelSud::flaschenLesen(bh->modelSud()->data(mSud->row(), ModelSud::ColFlaschen).toString());
+}
+
+bool DlgEtikett::alleFlaschen() const
+{
+    return mAlleFlaschen && ModelSud::flaschenAnzahl(sudFlaschen()) > 0;
+}
+
+QList<DlgEtikett::Motiv> DlgEtikett::druckAuftraege() const
+{
+    QList<Motiv> liste;
+    if (alleFlaschen())
+    {
+        for (const ModelSud::Flasche &f : sudFlaschen())
+        {
+            if (f.anzahl <= 0)
+                continue;
+            const QString pfad = motivPfad(mFlaschenVorlagen.value(flaschenSchluessel(f.groesse)));
+            liste.append({pfad.isEmpty() ? mTemplateFilePath : pfad, f.anzahl, f.groesse});
+        }
+    }
+    else
+    {
+        liste.append({mTemplateFilePath, ui->tbAnzahl->value(), 0.0});
+    }
+    if (rasterAktiv())
+    {
+        for (const Motiv &m : mMotive)
+        {
+            const QString pfad = motivPfad(m.pfad);
+            if (!pfad.isEmpty() && m.anzahl > 0)
+                liste.append({pfad, m.anzahl, m.flasche});
+        }
+    }
+    return liste;
+}
+
+void DlgEtikett::etikettFlasche(double groesse)
+{
+    if (!mEtikettDatenOk)
+        return;
+    Etikettvorlage::Daten d = mEtikettDaten;
+    if (groesse > 0.0)
+        d.flascheL = groesse;
+    mTemplateTags[QStringLiteral("Etikett")] = Etikettvorlage::kontext(d);
+}
+
+void DlgEtikett::flaschenAufbauen(QVBoxLayout *layout)
+{
+    mBoxFlaschen = new QGroupBox(tr("Etiketten für alle Flaschen des Suds"), ui->scrollAreaWidgetContents);
+    mBoxFlaschen->setCheckable(true);
+    mBoxFlaschen->setChecked(false);
+    mBoxFlaschen->setToolTip(tr("Aus: Anzahl frei eingeben. An: je abgefüllter Flaschengröße (Reiter Abfüllen) so viele Etiketten wie Flaschen; "
+                                "{{Etikett.Flaschengroesse}} gilt je Größe."));
+    QVBoxLayout *v = new QVBoxLayout(mBoxFlaschen);
+    mTblFlaschen = new QTableWidget(0, 3, mBoxFlaschen);
+    mTblFlaschen->setHorizontalHeaderLabels({tr("Größe"), tr("Anzahl"), tr("Vorlage")});
+    mTblFlaschen->horizontalHeader()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
+    mTblFlaschen->horizontalHeader()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
+    mTblFlaschen->horizontalHeader()->setSectionResizeMode(2, QHeaderView::Stretch);
+    mTblFlaschen->verticalHeader()->setVisible(false);
+    mTblFlaschen->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    mTblFlaschen->setSelectionMode(QAbstractItemView::NoSelection);
+    mTblFlaschen->setMaximumHeight(130);
+    v->addWidget(mTblFlaschen);
+    mLblFlaschen = new QLabel(mBoxFlaschen);
+    mLblFlaschen->setWordWrap(true);
+    v->addWidget(mLblFlaschen);
+    layout->insertWidget(1, mBoxFlaschen);
+
+    connect(mBoxFlaschen, &QGroupBox::toggled, this, [this](bool an) {
+        if (mFlaschenAufbau)
+            return;
+        mAlleFlaschen = an;
+        flaschenSpeichern();
+        updateValues();
+        flaschenAnzeigen();
+        platzhalterAktualisieren();
+    });
+}
+
+void DlgEtikett::flaschenLaden()
+{
+    mAlleFlaschen = false;
+    mFlaschenVorlagen.clear();
+    if (mSud->row() >= 0)
+    {
+        mAlleFlaschen = gSettings->valueInGroup(GruppeEtikett, QStringLiteral("AlleFlaschen/%1").arg(mSud->id()), false).toBool();
+        const QJsonObject o = QJsonDocument::fromJson(
+            gSettings->valueInGroup(GruppeEtikett, QStringLiteral("FlaschenVorlagen/%1").arg(mSud->id())).toString().toUtf8()).object();
+        for (auto it = o.constBegin(); it != o.constEnd(); ++it)
+            if (!it.value().toString().isEmpty())
+                mFlaschenVorlagen.insert(it.key(), it.value().toString());
+    }
+    flaschenAnzeigen();
+}
+
+void DlgEtikett::flaschenSpeichern()
+{
+    if (mSud->row() < 0)
+        return;
+    gSettings->beginGroup(GruppeEtikett);
+    const QString s1 = QStringLiteral("AlleFlaschen/%1").arg(mSud->id());
+    const QString s2 = QStringLiteral("FlaschenVorlagen/%1").arg(mSud->id());
+    if (mAlleFlaschen)
+        gSettings->setValue(s1, true);
+    else
+        gSettings->remove(s1);
+    if (mFlaschenVorlagen.isEmpty())
+    {
+        gSettings->remove(s2);
+    }
+    else
+    {
+        QJsonObject o;
+        for (auto it = mFlaschenVorlagen.constBegin(); it != mFlaschenVorlagen.constEnd(); ++it)
+            o.insert(it.key(), it.value());
+        gSettings->setValue(s2, QString::fromUtf8(QJsonDocument(o).toJson(QJsonDocument::Compact)));
+    }
+    gSettings->endGroup();
+}
+
+void DlgEtikett::flaschenAnzeigen()
+{
+    if (!mBoxFlaschen)
+        return;
+    mFlaschenAufbau = true;
+    const QList<ModelSud::Flasche> liste = sudFlaschen();
+    mBoxFlaschen->setChecked(mAlleFlaschen);
+    mBoxFlaschen->setEnabled(mSud->row() >= 0 && ui->cbAuswahl->currentIndex() != 0);
+
+    QStringList dateien;
+    QDirIterator it(gSettings->dataDir(3), QStringList() << QStringLiteral("*.svg"));
+    while (it.hasNext())
+        dateien.append(it.next());
+    dateien.sort(Qt::CaseInsensitive);
+
+    const QLocale loc;
+    mTblFlaschen->setRowCount(0);
+    mTblFlaschen->setRowCount(static_cast<int>(liste.size()));
+    for (int row = 0; row < liste.size(); ++row)
+    {
+        const ModelSud::Flasche f = liste[row];
+        auto *itemG = new QTableWidgetItem(QStringLiteral("%1 L").arg(loc.toString(f.groesse, 'f', 2)));
+        auto *itemA = new QTableWidgetItem(QString::number(f.anzahl));
+        itemA->setTextAlignment(Qt::AlignRight | Qt::AlignVCenter);
+        mTblFlaschen->setItem(row, 0, itemG);
+        mTblFlaschen->setItem(row, 1, itemA);
+        ComboBox *cb = new ComboBox(mTblFlaschen);
+        cb->addItem(tr("Vorlage des Suds"), QString());
+        const QString gewaehlt = mFlaschenVorlagen.value(flaschenSchluessel(f.groesse));
+        bool gefunden = gewaehlt.isEmpty();
+        for (const QString &datei : std::as_const(dateien))
+        {
+            cb->addItem(QFileInfo(datei).completeBaseName().replace(QLatin1Char('_'), QLatin1Char(' ')), datei);
+            if (!gewaehlt.isEmpty() && QFileInfo(datei) == QFileInfo(gewaehlt))
+            {
+                cb->setCurrentIndex(cb->count() - 1);
+                gefunden = true;
+            }
+        }
+        if (!gefunden)
+        {
+            cb->addItem(gewaehlt, gewaehlt);
+            cb->setCurrentIndex(cb->count() - 1);
+        }
+        mTblFlaschen->setCellWidget(row, 2, cb);
+        const QString schluessel = flaschenSchluessel(f.groesse);
+        connect(cb, &QComboBox::activated, this, [this, cb, schluessel](int index) {
+            const QString pfad = cb->itemData(index).toString();
+            if (pfad.isEmpty())
+                mFlaschenVorlagen.remove(schluessel);
+            else
+                mFlaschenVorlagen.insert(schluessel, pfad);
+            flaschenSpeichern();
+        });
+    }
+    mTblFlaschen->setVisible(!liste.isEmpty());
+    if (liste.isEmpty())
+        mLblFlaschen->setText(tr("Im Reiter Abfüllen sind für diesen Sud keine Flaschen eingetragen; es gilt die Anzahl oben."));
+    else
+        mLblFlaschen->setText(tr("%1 Etiketten: %2").arg(ModelSud::flaschenAnzahl(liste)).arg(ModelSud::flaschenAnzeige(liste)));
+    mFlaschenAufbau = false;
 }

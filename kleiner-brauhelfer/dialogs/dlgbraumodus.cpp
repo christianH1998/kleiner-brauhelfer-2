@@ -2,6 +2,8 @@
 #include <QApplication>
 #include <QButtonGroup>
 #include <QCheckBox>
+#include <QAction>
+#include <QComboBox>
 #include <QDialogButtonBox>
 #include <QDoubleSpinBox>
 #include <QFontDatabase>
@@ -557,12 +559,6 @@ void DlgBraumodus::aufbauenUi()
     kopf->addWidget(mLblSud, 1);
     mLblBrautag = new QLabel(this);
     kopf->addWidget(mLblBrautag);
-    mBtnVorbereitung = new QToolButton(this);
-    mBtnVorbereitung->setText(tr("Vorbereitung"));
-    mBtnVorbereitung->setFont(schrift(12));
-    mBtnVorbereitung->setToolTip(tr("Startseite: Übersicht, Geräte je Brauschritt, Checkliste"));
-    connect(mBtnVorbereitung, &QToolButton::clicked, this, &DlgBraumodus::vorbereitungZeigen);
-    kopf->addWidget(mBtnVorbereitung);
     mBtnHistorie = new QToolButton(this);
     mBtnHistorie->setText(tr("Werte ▸"));
     mBtnHistorie->setFont(schrift(12));
@@ -694,6 +690,36 @@ void DlgBraumodus::aufbauenUi()
     mLblHinweis->setWordWrap(true);
     mLblHinweis->setStyleSheet(QStringLiteral("font-style: italic;"));
     v->addWidget(mLblHinweis);
+
+    // ext-s20: Schritt 1 "Brauanlage und Einstellungen": Anlage waehlen, bearbeiten, Einstellungen
+    mAnlageLeiste = new QWidget(mRahmen);
+    {
+        QHBoxLayout *al = new QHBoxLayout(mAnlageLeiste);
+        al->setContentsMargins(0, 0, 0, 0);
+        QLabel *lbl = new QLabel(tr("Brauanlage:"), mAnlageLeiste);
+        lbl->setFont(schrift(12));
+        al->addWidget(lbl);
+        mCbAnlage = new QComboBox(mAnlageLeiste);
+        mCbAnlage->setFont(schrift(12));
+        mCbAnlage->setMinimumWidth(260);
+        mCbAnlage->setToolTip(tr("Eine andere Anlage rechnet das Rezept mit deren Werten neu."));
+        connect(mCbAnlage, &QComboBox::currentIndexChanged, this, &DlgBraumodus::anlageGewaehlt);
+        al->addWidget(mCbAnlage);
+        QPushButton *bearbeiten = new QPushButton(tr("Anlage bearbeiten…"), mAnlageLeiste);
+        bearbeiten->setFont(schrift(12));
+        bearbeiten->setAutoDefault(false);
+        bearbeiten->setToolTip(tr("Öffnet die Ausrüstung (Kennwerte, Geräte). Änderungen erscheinen hier sofort."));
+        connect(bearbeiten, &QPushButton::clicked, this, &DlgBraumodus::anlageBearbeiten);
+        al->addWidget(bearbeiten);
+        QPushButton *einst = new QPushButton(tr("Einstellungen…"), mAnlageLeiste);
+        einst->setFont(schrift(12));
+        einst->setAutoDefault(false);
+        connect(einst, &QPushButton::clicked, this, &DlgBraumodus::einstellungenBearbeiten);
+        al->addWidget(einst);
+        al->addStretch(1);
+    }
+    mAnlageLeiste->hide();
+    v->addWidget(mAnlageLeiste);
 
     // Messkarte (getriggerte Zwischenmessung)
     mKarteFrame = new QFrame(mRahmen);
@@ -919,23 +945,7 @@ void DlgBraumodus::starten()
         return;
     }
     const Brauablauf::Stand st = Brauablauf::fortsetzen(mSchritte, bh, sudId());
-    // Startseite vor Schritt 1 (ext-s18b), solange noch kein Schritt protokolliert ist
-    if (!st.hatProtokoll && !gesperrt())
-    {
-        DlgBrauvorbereitung dlg(mSud, mSchritte, einstellungen(), gesperrt(), true, this);
-        if (isFullScreen() || isMaximized())
-            dlg.setWindowState(Qt::WindowMaximized);
-        dlg.exec();
-        if (dlg.anlageGeaendert())
-        {
-            mSchritte = Brauablauf::erzeugen(bh, sudRow(), einstellungen());
-            if (mSchritte.isEmpty())
-            {
-                anzeigeAktualisieren();
-                return;
-            }
-        }
-    }
+    // ext-s20: Schritt 1 = Brauanlage und Einstellungen, die Vorbereitung folgt nach dessen Quittung
     heizleisteAufbauen();
     int index = 0;
     QDateTime beginn;
@@ -976,6 +986,9 @@ void DlgBraumodus::starten()
                                  tr("Es gibt ungespeicherte Änderungen. Der Braumodus speichert nach jedem Schritt automatisch; "
                                     "dabei werden auch diese Änderungen gespeichert."));
     aktivieren(index, beginn);
+    // Fortsetzen direkt nach der Quittung von Schritt 1: Vorbereitung noch zeigen
+    if (index == 1 && mSchritte.size() > 1 && mSchritte[0].id == QStringLiteral("start.anlage") && !gesperrt())
+        vorbereitungZeigen();
 }
 
 void DlgBraumodus::aktivieren(int index, const QDateTime &beginn)
@@ -1378,6 +1391,9 @@ bool DlgBraumodus::quittieren()
                                                         ein.soll.isValid() && !ein.soll.isNull() ? ein.soll : QVariant()));
         }
     }
+    if (s.quittungSchritt >= 0)
+        gUndoStack->push(new SetMesswertCommand(bh, sudRow(), s.quittungSchritt, ModelMesswerte::GroesseBeginn, ModelMesswerte::zeitWert(now),
+                                                ModelMesswerte::MethodeUhr));
     if (s.dauerSchritt >= 0 && s.hatTimer())
     {
         const double dauer = qMax(0, qRound(mBeginn.secsTo(now) / 60.0));
@@ -1443,6 +1459,8 @@ void DlgBraumodus::hauptknopf()
     heizVorschlagAnwenden();
     speichern();
     anzeigeAktualisieren();
+    if (s.id == QStringLiteral("start.anlage"))
+        vorbereitungZeigen();
 }
 
 void DlgBraumodus::zurueck()
@@ -1456,6 +1474,8 @@ void DlgBraumodus::zurueck()
         gUndoStack->push(new SetMesswertCommand(bh, sudRow(), s.beginnSchritt, s.beginnGroesse, QVariant(), 0));
     if (v.dauerSchritt >= 0 && bh->modelMesswerte()->zeile(sudId(), v.dauerSchritt, v.dauerGroesse) >= 0)
         gUndoStack->push(new SetMesswertCommand(bh, sudRow(), v.dauerSchritt, v.dauerGroesse, QVariant(), 0));
+    if (v.quittungSchritt >= 0 && bh->modelMesswerte()->zeile(sudId(), v.quittungSchritt, ModelMesswerte::GroesseBeginn) >= 0)
+        gUndoStack->push(new SetMesswertCommand(bh, sudRow(), v.quittungSchritt, ModelMesswerte::GroesseBeginn, QVariant(), 0));
     gUndoStack->endMacro();
     mUebersprungen.remove(mAktuell - 1);
     aktivieren(mAktuell - 1, QDateTime());
@@ -1473,8 +1493,11 @@ void DlgBraumodus::ueberspringen()
         const Brauablauf::Schritt &n = mSchritte[naechster];
         gUndoStack->push(new SetMesswertCommand(bh, sudRow(), n.beginnSchritt, n.beginnGroesse, ModelMesswerte::zeitWert(now), ModelMesswerte::MethodeUhr));
     }
+    const bool vonAnlage = mSchritte[mAktuell].id == QStringLiteral("start.anlage");
     aktivieren(naechster, now);
     speichern();
+    if (vonAnlage)
+        vorbereitungZeigen();
 }
 
 void DlgBraumodus::aktualisieren()
@@ -1679,8 +1702,8 @@ void DlgBraumodus::vorbereitungZeigen()
 {
     if (!mSud || !mSud->isLoaded() || mSchritte.isEmpty())
         return;
-    const bool frisch = !Brauablauf::fortsetzen(mSchritte, bh, sudId()).hatProtokoll;
-    DlgBrauvorbereitung dlg(mSud, mSchritte, einstellungen(), gesperrt(), frisch, this);
+    // ext-s20: nur noch beim Start nach Schritt 1; die Anlage wurde dort festgelegt
+    DlgBrauvorbereitung dlg(mSud, mSchritte, einstellungen(), gesperrt(), false, this);
     if (isFullScreen() || isMaximized())
         dlg.setWindowState(Qt::WindowMaximized);
     dlg.exec();
@@ -2014,6 +2037,7 @@ void DlgBraumodus::anzeigeAktualisieren()
     mLblAnweisung->setText(s.anweisung);
     mLblHinweis->setText(s.hinweis);
     mLblHinweis->setVisible(!s.hinweis.isEmpty());
+    anlageLeisteAktualisieren();
     mBtnHaupt->setText(s.knopf + (s.abschluss ? QString() : QStringLiteral("  ▶")));
     // Enter loest den Hauptknopf nicht in Countdown-Schritten aus (auch nicht, wenn er den Fokus hat)
     const bool enterErlaubt = s.art != Brauablauf::Art::Countdown;
@@ -2529,4 +2553,65 @@ void DlgBraumodus::heizVorschlagAnwenden()
         mHeizHinweis = an.isEmpty() ? tr("Heizquellen ausschalten.") : tr("Einschalten: %1").arg(an);
     }
     heizAnzeigen();
+}
+
+// ---------------------------------------------------------------------------------------------
+// Schritt 1 "Brauanlage und Einstellungen" (ext-s20): Anlage waehlen bzw. bearbeiten, Einstellungen;
+// die Sollwerte des Schritts zeigen die Kennwerte (Brauablauf::erzeugen).
+// ---------------------------------------------------------------------------------------------
+
+void DlgBraumodus::anlageLeisteAktualisieren()
+{
+    if (!mAnlageLeiste)
+        return;
+    const bool sichtbar = !mSchritte.isEmpty() && mAktuell < mSchritte.size() &&
+                          mSchritte[mAktuell].id == QStringLiteral("start.anlage") && !gesperrt();
+    mAnlageLeiste->setVisible(sichtbar);
+    if (!sichtbar)
+        return;
+    mAnlageAufbau = true;
+    ModelAusruestung *ma = bh->modelAusruestung();
+    const QString aktuell = mSud->getValue(ModelSud::ColAnlage).toString();
+    QStringList namen;
+    for (int r = 0; r < ma->rowCount(); ++r)
+        if (!ma->data(r, ModelAusruestung::ColDeleted).toBool())
+            namen << ma->data(r, ModelAusruestung::ColName).toString();
+    QStringList bisher;
+    for (int i = 0; i < mCbAnlage->count(); ++i)
+        bisher << mCbAnlage->itemText(i);
+    if (bisher != namen)
+    {
+        mCbAnlage->clear();
+        mCbAnlage->addItems(namen);
+    }
+    mCbAnlage->setCurrentIndex(namen.indexOf(aktuell));
+    mAnlageAufbau = false;
+}
+
+void DlgBraumodus::anlageGewaehlt(int index)
+{
+    if (mAnlageAufbau || index < 0 || gesperrt() || !mSud)
+        return;
+    const QString name = mCbAnlage->itemText(index);
+    if (name == mSud->getValue(ModelSud::ColAnlage).toString())
+        return;
+    gUndoStack->push(new SetModelDataCommand(bh->modelSud(), sudRow(), ModelSud::ColAnlage, name));
+    // Ablauf (Sollmengen, Zeiten, Heizquellen) haengt an der Anlage
+    mSchritte = Brauablauf::erzeugen(bh, sudRow(), einstellungen());
+    heizleisteAufbauen();
+    mSollSignatur.clear();
+    mLetzteNebenSignatur.clear();
+    aktivieren(0, QDateTime());
+}
+
+void DlgBraumodus::anlageBearbeiten()
+{
+    // Ausruestung ueber die Aktion des Hauptfensters (nicht modal); Aenderungen kommen ueber Brauhelfer::modified
+    QWidget *haupt = parentWidget() ? parentWidget()->window() : nullptr;
+    QAction *aktion = haupt ? haupt->findChild<QAction*>(QStringLiteral("actionAusruestung")) : nullptr;
+    if (!aktion)
+        return;
+    if (isFullScreen())
+        vollbildUmschalten();
+    aktion->trigger();
 }

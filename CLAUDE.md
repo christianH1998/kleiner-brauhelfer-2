@@ -1,6 +1,6 @@
 # CLAUDE.md – kleiner-brauhelfer-2
 
-Desktop-App für Hobbybrauer (Rezepte, Sude, Rohstofflager, Gärverlauf, Bewertung). C++/Qt 6 Widgets, SQLite. Version 2.6.5, DB-Version **2014** (Fork: 2010 ab ext-s07, 2011 ab ext-s11, 2012 ab ext-s12b, 2013 ab ext-s14b, 2014 ab ext-s18a; Original: 2009 – Original-Programm öffnet die neueren DBs nicht; ab ext-s17 Export einer Kopie im Format 2009 über Einstellungen → Datenbank, `DatenbankExport`). Sprache in Code/UI: Deutsch (Bezeichner, `tr()`-Quelltexte).
+Desktop-App für Hobbybrauer (Rezepte, Sude, Rohstofflager, Gärverlauf, Bewertung). C++/Qt 6 Widgets, SQLite. Version 2.6.5, DB-Version **2015** (Fork: 2010 ab ext-s07, 2011 ab ext-s11, 2012 ab ext-s12b, 2013 ab ext-s14b, 2014 ab ext-s18a, 2015 ab ext-s20; Original: 2009 – Original-Programm öffnet die neueren DBs nicht; ab ext-s17 Export einer Kopie im Format 2009 über Einstellungen → Datenbank, `DatenbankExport`). Sprache in Code/UI: Deutsch (Bezeichner, `tr()`-Quelltexte).
 
 ## Architektur (Kurzfassung)
 - `kleiner-brauhelfer-core/` – statische Lib, **ohne GUI** (Qt Core/Sql/Xml): DB, Modelle, Berechnungen, Import/Export.
@@ -24,6 +24,7 @@ Desktop-App für Hobbybrauer (Rezepte, Sude, Rohstofflager, Gärverlauf, Bewertu
 - `konzept-etiketten.md` – Konzept S19 Etiketten (S19a Bögen/Startposition/Druckversatz, S19b Platzhalter-Katalog/Vorlage erstellen/Prüfung/Inkscape-Hilfe, S19c Erweiterungen).
 - `konzept-vorbereitung-ausruestung.md` – Konzept S18 (umgesetzt S18a–c 2026-12-05): Geräte-Stückliste, Verfahren, Startseite Braumodus, Heizquellen, Abkühlmodelle, DMS, Faktor K, DB 2014.
 - `../braumeister-spezifikation.md` – **eigenständige** Spezifikation des Braumodus (Wissen, Formeln, Schrittkatalog, Nebenaufgaben, Ablauf, Protokoll-Codes, Bedienkonzept, Prüfwerte) für eine spätere Android-App; nach jeder Braumodus-Stufe ergänzen, ohne Verweise auf Projektdateien.
+- `../android-uebertragung.md` – Übertragung auf die geplante Android-App: Bestand je Funktion (wo dokumentiert, Lücken), Dateien mit Fachwissen zum Portieren, empfohlene Ergänzungen der Spezifikation.
 - `fachmodelle.md` – Formeln mit Einheiten, Quellen (mit Kennzeichnung geprüft/sekundär/abgeleitet/ungeklärt), Rechenbeispiele, Prüfszenarien.
 - `../Umsetzung_Aenderungsprotokoll.txt` – Anwender-Protokoll je Stufe (Änderungen, neue Features, Bedienung); **nach jeder Stufe ergänzen**.
 - `umsetzungsplan.md` – freigegebener Stufenplan S00–S15 (Entscheidungen des Anwenders, Invarianten, Git-Tags `ext-sNN`).

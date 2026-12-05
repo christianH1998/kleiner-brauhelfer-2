@@ -447,6 +447,7 @@ QList<DlgBrauprotokoll::Eintrag> DlgBrauprotokoll::eintraege() const
             e.uhrzeit = true;
             liste.append(e);
         };
+        quittung(ModelMesswerte::SchrittAnlage, tr("Brauanlage und Einstellungen geprüft"), tr("quittiert um"));
         ProxyModel *mh = mSud->modelHopfengaben();
         for (int n = 0; n < mh->rowCount(); ++n)
             quittung(ModelMesswerte::SchrittHopfengabe + n, tr("Hopfengabe: %1").arg(mh->data(n, ModelHopfengaben::ColName).toString()), tr("zugegeben um"));

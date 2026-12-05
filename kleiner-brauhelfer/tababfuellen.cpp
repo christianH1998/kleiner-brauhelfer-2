@@ -2,6 +2,14 @@
 #include "ui_tababfuellen.h"
 #include <QMessageBox>
 #include <QAction>
+#include <QTableWidget>
+#include <QHeaderView>
+#include <QPushButton>
+#include <QLabel>
+#include <QHBoxLayout>
+#include <QVBoxLayout>
+#include <QDoubleSpinBox>
+#include <QSpinBox>
 #include <qmath.h>
 #include "brauhelfer.h"
 #include "biercalc.h"
@@ -94,6 +102,8 @@ void TabAbfuellen::setup(SudObject *sud)
     ui->tbFlaschengroesse->setValue(gSettings->value("FlaschenGroesse", 0.5).toDouble());
 
     gSettings->endGroup();
+
+    flaschenAufbauen();
 
     connect(mSud->bh(), &Brauhelfer::modified, this, &TabAbfuellen::updateValues);
     connect(mSud->bh(), &Brauhelfer::discarded, this, &TabAbfuellen::sudLoaded);
@@ -383,7 +393,14 @@ void TabAbfuellen::updateValues()
         zuckerProLiter = 0.0;
     ui->tbZuckerGesamt->setValue((int)(zuckerProLiter * jungbiermenge));
     ui->tbZuckerFlasche->setValue(zuckerProLiter * ui->tbFlaschengroesse->value());
-    ui->tbFlaschen->setValue(mSud->geterg_AbgefuellteBiermenge() / ui->tbFlaschengroesse->value());
+    {
+        // ext-s20: Anzahl aus den eingetragenen Flaschen, sonst aus der Standardgroesse
+        const QList<ModelSud::Flasche> fl = ModelSud::flaschenLesen(mSud->bh()->modelSud()->data(mSud->row(), ModelSud::ColFlaschen).toString());
+        ui->tbFlaschen->setValue(fl.isEmpty() ? mSud->geterg_AbgefuellteBiermenge() / ui->tbFlaschengroesse->value() : ModelSud::flaschenAnzahl(fl));
+        mZuckerProLiterFlasche = zuckerProLiter;
+        mSpeiseProLiterFlasche = gSettings->isModuleEnabled(Settings::ModuleSpeise) && jungbiermenge > 0.0 ? mSud->getSpeiseAnteil() / jungbiermenge : 0.0;
+        flaschenAnzeigen();
+    }
     ui->tbKonzentrationZuckerloesung->setValue(ui->tbZuckerGesamt->value() / ui->tbWassserZuckerloesung->value());
     ui->tbZuckerProLiter->setValue(artZuckerFlasche ? vorschlag : zuckerProLiter);
     ui->tbZucker05->setValue(zuckerProLiter * 0.5);
@@ -586,10 +603,196 @@ void TabAbfuellen::on_tbZuckerFaktor_valueChanged(double)
         updateValues();
 }
 
-void TabAbfuellen::on_tbFlaschengroesse_valueChanged(double)
+void TabAbfuellen::on_tbFlaschengroesse_valueChanged(double value)
 {
+    // ext-s20: sofort speichern (Etikett-Dialog und Ansichten lesen den Wert aus den Einstellungen)
+    gSettings->beginGroup(staticMetaObject.className());
+    gSettings->setValue("FlaschenGroesse", value);
+    gSettings->endGroup();
     if (ui->tbFlaschengroesse->hasFocus())
         updateValues();
+}
+
+void TabAbfuellen::flaschenAufbauen()
+{
+    ui->lblFlasche->setText(tr("Standard-Flaschengröße"));
+    ui->tbFlaschengroesse->setToolTip(tr("Flaschengröße für Vorschläge und für Sude ohne eingetragene Flaschen"));
+
+    QWidget *wdg = new QWidget(ui->groupBox_5);
+    QVBoxLayout *vl = new QVBoxLayout(wdg);
+    vl->setContentsMargins(0, 4, 0, 0);
+    QLabel *titel = new QLabel(tr("Abgefüllte Flaschen"), wdg);
+    titel->setToolTip(tr("Flaschen dieses Suds je Größe. Die Anzahl wird aus der abgefüllten Menge vorgeschlagen und kann angepasst werden. "
+                         "Die Etiketten verwenden diese Angaben."));
+    vl->addWidget(titel);
+
+    mTblFlaschen = new QTableWidget(0, 5, wdg);
+    mTblFlaschen->setHorizontalHeaderLabels({tr("Größe [L]"), tr("Anzahl"), tr("Menge [L]"), tr("Zucker [g/Fl.]"), tr("Speise [mL/Fl.]")});
+    mTblFlaschen->verticalHeader()->setVisible(false);
+    mTblFlaschen->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
+    mTblFlaschen->horizontalHeader()->setStretchLastSection(true);
+    mTblFlaschen->setSelectionBehavior(QAbstractItemView::SelectRows);
+    mTblFlaschen->setSelectionMode(QAbstractItemView::SingleSelection);
+    mTblFlaschen->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    mTblFlaschen->setMaximumHeight(150);
+    mTblFlaschen->setMaximumWidth(560);
+    vl->addWidget(mTblFlaschen);
+
+    QHBoxLayout *hl = new QHBoxLayout();
+    mBtnFlascheNeu = new QPushButton(QStringLiteral("+"), wdg);
+    mBtnFlascheNeu->setToolTip(tr("Flaschengröße hinzufügen; Anzahl = noch nicht verteilte Menge ÷ Größe"));
+    mBtnFlascheWeg = new QPushButton(QStringLiteral("−"), wdg);
+    mBtnFlascheWeg->setToolTip(tr("Gewählte Flaschengröße entfernen"));
+    mBtnFlaschenVorschlag = new QPushButton(tr("Vorschlag"), wdg);
+    mBtnFlaschenVorschlag->setToolTip(tr("Alle Flaschen aus der abgefüllten Menge und der Standard-Flaschengröße neu vorschlagen"));
+    for (QPushButton *b : {mBtnFlascheNeu, mBtnFlascheWeg})
+        b->setMaximumWidth(32);
+    mLblFlaschenRest = new QLabel(wdg);
+    hl->addWidget(mBtnFlascheNeu);
+    hl->addWidget(mBtnFlascheWeg);
+    hl->addWidget(mBtnFlaschenVorschlag);
+    hl->addWidget(mLblFlaschenRest, 1);
+    vl->addLayout(hl);
+    ui->gridLayout->addWidget(wdg, 3, 0, 1, -1);
+
+    connect(mBtnFlascheNeu, &QPushButton::clicked, this, [this]() {
+        QList<ModelSud::Flasche> liste = flaschenAusTabelle();
+        // erste noch nicht verwendete Groesse: Standard, dann uebliche Flaschen
+        double groesse = ui->tbFlaschengroesse->value();
+        for (double g : {ui->tbFlaschengroesse->value(), 0.5, 0.33, 0.75, 1.0, 0.25, 2.0})
+        {
+            bool vorhanden = false;
+            for (const ModelSud::Flasche &f : std::as_const(liste))
+                vorhanden = vorhanden || std::fabs(f.groesse - g) < 1e-6;
+            if (!vorhanden)
+            {
+                groesse = g;
+                break;
+            }
+        }
+        const double rest = mSud->geterg_AbgefuellteBiermenge() - ModelSud::flaschenLiter(liste);
+        liste.append(ModelSud::Flasche{groesse, groesse > 0.0 && rest > 0.0 ? static_cast<int>(std::floor(rest / groesse + 1e-6)) : 0});
+        flaschenSchreiben(liste);
+    });
+    connect(mBtnFlascheWeg, &QPushButton::clicked, this, [this]() {
+        QList<ModelSud::Flasche> liste = flaschenAusTabelle();
+        int row = mTblFlaschen->currentRow();
+        if (row < 0 || row >= liste.size())
+            row = static_cast<int>(liste.size()) - 1;
+        if (row < 0)
+            return;
+        liste.removeAt(row);
+        flaschenSchreiben(liste);
+    });
+    connect(mBtnFlaschenVorschlag, &QPushButton::clicked, this, [this]() {
+        const double groesse = ui->tbFlaschengroesse->value();
+        const double menge = mSud->geterg_AbgefuellteBiermenge();
+        if (groesse <= 0.0)
+            return;
+        flaschenSchreiben({ModelSud::Flasche{groesse, menge > 0.0 ? static_cast<int>(std::floor(menge / groesse + 1e-6)) : 0}});
+    });
+}
+
+QList<ModelSud::Flasche> TabAbfuellen::flaschenAusTabelle() const
+{
+    QList<ModelSud::Flasche> liste;
+    for (int r = 0; r < mTblFlaschen->rowCount(); ++r)
+    {
+        auto *sbG = qobject_cast<QDoubleSpinBox*>(mTblFlaschen->cellWidget(r, 0));
+        auto *sbA = qobject_cast<QSpinBox*>(mTblFlaschen->cellWidget(r, 1));
+        if (sbG && sbA)
+            liste.append(ModelSud::Flasche{sbG->value(), sbA->value()});
+    }
+    return liste;
+}
+
+void TabAbfuellen::flaschenSchreiben(const QList<ModelSud::Flasche> &liste)
+{
+    const QString text = ModelSud::flaschenText(liste);
+    const QVariant wert = text.isEmpty() ? QVariant() : QVariant(text);
+    if (mSud->bh()->modelSud()->data(mSud->row(), ModelSud::ColFlaschen).toString() == text)
+        return;
+    gUndoStack->push(new SetModelDataCommand(mSud->bh()->modelSud(), mSud->row(), ModelSud::ColFlaschen, wert));
+}
+
+void TabAbfuellen::flaschenSpeichern()
+{
+    if (!mFlaschenAufbau)
+        flaschenSchreiben(flaschenAusTabelle());
+}
+
+void TabAbfuellen::flaschenAnzeigen()
+{
+    if (!mTblFlaschen)
+        return;
+    const QLocale loc;
+    const QList<ModelSud::Flasche> liste = ModelSud::flaschenLesen(mSud->bh()->modelSud()->data(mSud->row(), ModelSud::ColFlaschen).toString());
+
+    // Tabelle nur neu aufbauen, wenn sich die Eintraege unterscheiden (Fokus beim Tippen bleibt erhalten)
+    if (ModelSud::flaschenText(flaschenAusTabelle()) != ModelSud::flaschenText(liste) || mTblFlaschen->rowCount() != liste.size())
+    {
+        mFlaschenAufbau = true;
+        mTblFlaschen->setRowCount(0);
+        mTblFlaschen->setRowCount(static_cast<int>(liste.size()));
+        for (int r = 0; r < liste.size(); ++r)
+        {
+            auto *sbG = new QDoubleSpinBox(mTblFlaschen);
+            sbG->setDecimals(2);
+            sbG->setRange(0.05, 50.0);
+            sbG->setSingleStep(0.05);
+            sbG->setFrame(false);
+            sbG->setValue(liste[r].groesse);
+            auto *sbA = new QSpinBox(mTblFlaschen);
+            sbA->setRange(0, 99999);
+            sbA->setFrame(false);
+            sbA->setValue(liste[r].anzahl);
+            mTblFlaschen->setCellWidget(r, 0, sbG);
+            mTblFlaschen->setCellWidget(r, 1, sbA);
+            connect(sbG, &QDoubleSpinBox::editingFinished, this, &TabAbfuellen::flaschenSpeichern);
+            connect(sbA, &QSpinBox::editingFinished, this, &TabAbfuellen::flaschenSpeichern);
+            connect(sbG, &QDoubleSpinBox::valueChanged, this, [this, sbG]() { if (!sbG->hasFocus()) flaschenSpeichern(); });
+            connect(sbA, &QSpinBox::valueChanged, this, [this, sbA]() { if (!sbA->hasFocus()) flaschenSpeichern(); });
+            for (int c = 2; c < 5; ++c)
+            {
+                auto *item = new QTableWidgetItem();
+                item->setTextAlignment(Qt::AlignRight | Qt::AlignVCenter);
+                mTblFlaschen->setItem(r, c, item);
+            }
+        }
+        mFlaschenAufbau = false;
+    }
+
+    const QList<ModelSud::Flasche> aktuell = flaschenAusTabelle();
+    for (int r = 0; r < aktuell.size(); ++r)
+    {
+        const ModelSud::Flasche &f = aktuell[r];
+        mTblFlaschen->item(r, 2)->setText(loc.toString(f.groesse * f.anzahl, 'f', 2));
+        mTblFlaschen->item(r, 3)->setText(mZuckerProLiterFlasche > 0.0 ? loc.toString(mZuckerProLiterFlasche * f.groesse, 'f', 1) : QString());
+        mTblFlaschen->item(r, 4)->setText(mSpeiseProLiterFlasche > 0.0 ? loc.toString(mSpeiseProLiterFlasche * f.groesse, 'f', 0) : QString());
+    }
+    mTblFlaschen->setColumnHidden(3, mZuckerProLiterFlasche <= 0.0);
+    mTblFlaschen->setColumnHidden(4, mSpeiseProLiterFlasche <= 0.0);
+    mBtnFlascheWeg->setEnabled(!aktuell.isEmpty());
+
+    const double menge = mSud->geterg_AbgefuellteBiermenge();
+    if (aktuell.isEmpty())
+    {
+        const double g = ui->tbFlaschengroesse->value();
+        mLblFlaschenRest->setText(g > 0.0 && menge > 0.0
+                                      ? tr("Keine Flaschen eingetragen (Vorschlag: %1 × %2 L)")
+                                            .arg(static_cast<int>(std::floor(menge / g + 1e-6))).arg(loc.toString(g, 'f', 2))
+                                      : tr("Keine Flaschen eingetragen"));
+    }
+    else
+    {
+        const double rest = menge - ModelSud::flaschenLiter(aktuell);
+        QString text = tr("%1 Flaschen, %2 L").arg(ModelSud::flaschenAnzahl(aktuell)).arg(loc.toString(ModelSud::flaschenLiter(aktuell), 'f', 2));
+        if (rest > 0.005)
+            text += QStringLiteral(" · ") + tr("noch nicht verteilt: %1 L").arg(loc.toString(rest, 'f', 2));
+        else if (rest < -0.005)
+            text += QStringLiteral(" · ") + tr("%1 L mehr als die abgefüllte Menge").arg(loc.toString(-rest, 'f', 2));
+        mLblFlaschenRest->setText(text);
+    }
 }
 
 void TabAbfuellen::on_btnSudAbgefuellt_clicked()

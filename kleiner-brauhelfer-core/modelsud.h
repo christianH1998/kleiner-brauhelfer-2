@@ -94,6 +94,8 @@ public:
         // DB-Version 2011 (ext-s11)
         ColAussentemperatur,
         ColWhirlpoolDeckel,
+        // DB-Version 2015 (ext-s20): abgefuellte Flaschen "Groesse:Anzahl;..." (L, C-Locale), leer = keine Angabe
+        ColFlaschen,
         // virtual
         ColDeleted,
         ColMengeSollAnstellen,
@@ -192,6 +194,19 @@ public:
     bool istNachbrauen(int row) const;
     double mengeAusWasser(int row, double schuettung) const;
     static bool wasserPresetFaktoren(int preset, double &faktorHauptguss, double &faktorNachguss);
+
+    // Abgefuellte Flaschen (ext-s20, Spalte Flaschen): Groesse in L, Anzahl
+    struct Flasche
+    {
+        double groesse = 0.0;
+        int anzahl = 0;
+    };
+    static QList<Flasche> flaschenLesen(const QString &text);
+    static QString flaschenText(const QList<Flasche> &liste);
+    // fuer Anzeigen, z. B. "20 × 0,5 L, 12 × 0,33 L"
+    static QString flaschenAnzeige(const QList<Flasche> &liste);
+    static int flaschenAnzahl(const QList<Flasche> &liste);
+    static double flaschenLiter(const QList<Flasche> &liste);
 
     // Brauprotokoll (ext-s12)
     bool istGemessen(int row, int col) const;

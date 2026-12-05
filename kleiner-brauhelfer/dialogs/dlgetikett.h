@@ -5,6 +5,9 @@
 #include "dlgabstract.h"
 #include "helper/htmlhighlighter.h"
 #include "etikettenbogen.h"
+#include "etikettvorlage.h"
+#include "modelsud.h"
+#include <QMap>
 #include <QSet>
 #include <QDateTime>
 
@@ -129,6 +132,7 @@ private:
     {
         QString pfad;
         int anzahl = 1;
+        double flasche = 0.0; // ext-s20: Flaschengroesse fuer {{Etikett.Flaschengroesse}}, 0 = Standard
     };
     void motiveAufbauen(QVBoxLayout *layout);
     void motiveLaden();
@@ -137,6 +141,16 @@ private:
     QString motivPfad(const QString &pfad) const;  // aufgeloest, leer = Datei fehlt
     int motiveAnzahl() const;                       // Summe der weiteren Motive (nur im Raster)
     int gesamtAnzahl() const;
+    // ext-s20: Etiketten fuer alle Flaschen des Suds (je Flaschengroesse ein Druckauftrag)
+    void flaschenAufbauen(QVBoxLayout *layout);
+    void flaschenLaden();
+    void flaschenSpeichern();
+    void flaschenAnzeigen();
+    QList<ModelSud::Flasche> sudFlaschen() const;
+    bool alleFlaschen() const;                      // Umschalter an und Flaschen eingetragen
+    QList<Motiv> druckAuftraege() const;            // Vorlage(n) des Suds, im Raster danach die Motive
+    void etikettFlasche(double groesse);            // {{Etikett.*}} fuer eine Flaschengroesse, 0 = Standard
+    static QString flaschenSchluessel(double groesse);
 
 private:
     Ui::DlgEtikett *ui;
@@ -181,6 +195,14 @@ private:
     QTableWidget *mTblMotive = nullptr;
     QLabel *mLblMotive = nullptr;
     QList<Motiv> mMotive;
+    Etikettvorlage::Daten mEtikettDaten;
+    bool mEtikettDatenOk = false;
+    QGroupBox *mBoxFlaschen = nullptr;
+    QTableWidget *mTblFlaschen = nullptr;
+    QLabel *mLblFlaschen = nullptr;
+    bool mAlleFlaschen = false;
+    bool mFlaschenAufbau = false;
+    QMap<QString, QString> mFlaschenVorlagen; // Groesse -> Vorlage, leer = Vorlage des Suds
 };
 
 #endif // DLGETIKETT_H

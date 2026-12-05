@@ -50,8 +50,10 @@ QList<Etikettvorlage::Platzhalter> Etikettvorlage::katalog()
     l << p(daten, "Fertig.ReifAb", tr("Trinkreif ab (Reifungsbeginn + Reifezeit)"), tr("Trinkreif ab %1"));
     l << p(bier, "Etikett.Sterne", tr("Bewertung als Sterne (★★★★☆, Mittel der Bewertungen; leer ohne Bewertung)"), QStringLiteral("%1"));
     l << p(abfuellen, "Fertig.Abfuellart", tr("Art der Karbonisierung (Zucker, Speise, Spunden …)"), QStringLiteral("%1"));
-    l << p(abfuellen, "Etikett.Flaschen", tr("Anzahl Flaschen = abgefüllte Menge ÷ Flaschengröße"), tr("%1 Flaschen"));
-    l << p(abfuellen, "Etikett.Flaschengroesse", tr("Flaschengröße in L (Einstellung im Reiter Abfüllen)"), tr("%1 L"));
+    l << p(abfuellen, "Etikett.Flaschen", tr("Anzahl Flaschen: Summe der Flaschen im Reiter Abfüllen, sonst abgefüllte Menge ÷ Flaschengröße"), tr("%1 Flaschen"));
+    l << p(abfuellen, "Etikett.Flaschengroesse", tr("Flaschengröße in L für dieses Etikett (je Motiv wählbar; sonst erste Flaschengröße des Suds "
+                                                    "bzw. Standard im Reiter Abfüllen)"), tr("%1 L"));
+    l << p(abfuellen, "Etikett.FlaschenListe", tr("Abgefüllte Flaschen je Größe, z. B. „20 × 0,5 L, 12 × 0,33 L“ (Reiter Abfüllen)"), QStringLiteral("%1"));
     l << p(abfuellen, "Etikett.MHD", tr("Mindesthaltbarkeit = Abfülldatum + Monate (Einstellung unten)"), tr("Mindestens haltbar bis %1"));
     l << p(abfuellen, "Etikett.MHDMonat", tr("Mindesthaltbarkeit als Monat und Jahr"), tr("Mindestens haltbar bis Ende %1"));
     l << p(zutaten, "Etikett.Zutaten", tr("Zutatenliste aus Malz, weiteren Zutaten, Hopfen und Hefe; glutenhaltiges Getreide in "
@@ -369,6 +371,9 @@ Etikettvorlage::Daten Etikettvorlage::datenAusSud(Brauhelfer *bh, int sudRow)
     if (static_cast<Brauhelfer::SudStatus>(ms->data(sudRow, ModelSud::ColStatus).toInt()) >= Brauhelfer::SudStatus::Abgefuellt)
         d.abfuelldatum = ms->data(sudRow, ModelSud::ColAbfuelldatum).toDate();
     d.bewertung = ms->data(sudRow, ModelSud::ColBewertungMittel).toInt();
+    const QList<ModelSud::Flasche> fl = ModelSud::flaschenLesen(ms->data(sudRow, ModelSud::ColFlaschen).toString());
+    for (const ModelSud::Flasche &f : fl)
+        d.flaschen.append({f.groesse, f.anzahl});
     return d;
 }
 
@@ -379,8 +384,17 @@ QVariantMap Etikettvorlage::kontext(const Daten &d)
     if (d.flascheL > 0.0)
     {
         m.insert(QStringLiteral("Flaschengroesse"), loc.toString(d.flascheL, 'f', std::fabs(d.flascheL * 10.0 - std::round(d.flascheL * 10.0)) < 1e-6 ? 1 : 2));
-        if (d.mengeL > 0.0)
+        if (d.mengeL > 0.0 && d.flaschen.isEmpty())
             m.insert(QStringLiteral("Flaschen"), QString::number(static_cast<int>(std::floor(d.mengeL / d.flascheL + 1e-6))));
+    }
+    // ext-s20: abgefuellte Flaschen des Suds (Reiter Abfuellen)
+    if (!d.flaschen.isEmpty())
+    {
+        QList<ModelSud::Flasche> fl;
+        for (const auto &f : d.flaschen)
+            fl.append(ModelSud::Flasche{f.first, f.second});
+        m.insert(QStringLiteral("Flaschen"), QString::number(ModelSud::flaschenAnzahl(fl)));
+        m.insert(QStringLiteral("FlaschenListe"), ModelSud::flaschenAnzeige(fl));
     }
     if (d.abfuelldatum.isValid() && d.mhdMonate > 0)
     {

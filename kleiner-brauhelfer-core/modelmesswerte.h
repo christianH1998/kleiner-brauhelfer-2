@@ -56,6 +56,7 @@ public:
         SchrittWhirlpool = 13,
         SchrittKuehlen = 14,
         SchrittLaeuterruhe = 15,
+        SchrittAnlage = 16,         // ext-s20: Braumodus Schritt 1 "Brauanlage und Einstellungen" quittiert (GroesseBeginn)
         SchrittMaischschritt = 100,
         // Braumodus (ext-s16): Quittungen und Teilschritte
         SchrittHopfengabe = 200,    // + Index der Hopfengabe

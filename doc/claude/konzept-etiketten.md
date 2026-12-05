@@ -41,3 +41,9 @@ Abweichungen: Platzhalter unter `{{Etikett.*}}`; Abfüllart gab es schon (`Ferti
 - Neue Platzhalter: Abfüllart, Flaschen (Anzahl/Größe aus Abfüllen, soweit vorhanden), Mindesthaltbarkeit (Abfülldatum + einstellbare Monate), Zutatenliste mit Allergenhinweis (Gerste, Weizen u. a. aus Malz-Namen), Bewertung.
 - Mehrere Motive auf einem Bogen: Liste (Vorlage, Anzahl) je Sud, Druck nacheinander im Raster. Speicherort: Einstellungen (INI) je Sud – Entscheidung des Anwenders 05.12.
 - QR-Code: zurückgestellt (kein Generator in Qt), auf Nachfrage.
+
+## S20 – Flaschen je Sud (Bugfix-Stufe, umgesetzt 05.12.)
+Anwender: „Pro Sud sollte die Auswahl der Flaschen einstellbar sein … Etiketten nach Anzahl / Etiketten für kompletten Sud“.
+- Quelle der Flaschen: neue Spalte `Sud.Flaschen` (DB 2015), Eingabe im Reiter Abfüllen (Tabelle Größe/Anzahl). Ohne Einträge gilt wie bisher die Standard-Flaschengröße der INI (`TabAbfuellen/FlaschenGroesse`, jetzt sofort gespeichert).
+- Umschalter „Etiketten für alle Flaschen des Suds“ (je Sud, INI): je Flaschengröße ein Druckauftrag mit der Anzahl aus Abfüllen und wählbarer Vorlage (Standard Vorlage des Suds); danach im Raster die weiteren Motive. Ohne eingetragene Flaschen gilt die freie Anzahl.
+- Platzhalter: `{{Etikett.Flaschengroesse}}` je Auftrag (Größe der Flaschen bzw. des Motivs, sonst erste Größe des Suds bzw. Standard), `{{Etikett.Flaschen}}` = Summe, `{{Etikett.FlaschenListe}}` = „40 × 0,5 L, 12 × 0,33 L“. Motive haben eine Spalte Flaschengröße.
