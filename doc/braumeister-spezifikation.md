@@ -2,7 +2,7 @@
 
 Fachliche und funktionale Spezifikation für einen **eigenständigen Brautag-Begleiter** (Zielplattform: Android-App „Braumeister“). Die Datei ist in sich abgeschlossen. Sie beschreibt Wissen, Formeln, Datenmodell, Ablauflogik und Bedienkonzept, aber keine Programmstruktur.
 
-- Stand: 2026-12-05, Version 0.9 (nach der Referenzumsetzung des Braumodus, der Startseite mit Geräten und Wärmemodellen sowie dem Schritt „Brauanlage und Einstellungen“; ab 0.9 Teil B mit Gärung und Abfüllen). Wird nach jeder Umsetzungsstufe ergänzt (Abschnitt 13).
+- Stand: 2026-12-06, Version 0.9.1 (nach der Referenzumsetzung des Braumodus, der Startseite mit Geräten und Wärmemodellen sowie dem Schritt „Brauanlage und Einstellungen“; ab 0.9 Teil B mit Gärung und Abfüllen; 0.9.1 Präzisierungen für die Android-Umsetzung der Formeln). Wird nach jeder Umsetzungsstufe ergänzt (Abschnitt 13).
 - Referenz: Die Inhalte stammen aus dem Desktop-Programm *kleiner-brauhelfer-2* (Fork) und werden dort als „Braumodus“ umgesetzt. Die App soll **ganz eigenständig** arbeiten, also mit eigener Rezepteingabe und eigener Rechnung, ohne Datenaustausch mit dem Desktop.
 - Kennzeichnung der Herkunft: **[C]** entspricht dem Referenzprogramm · **[Q]** in Quelle geprüft · **[S]** nur Sekundärquelle · **[A]** eigene Ableitung · **[U]** ungeklärte Annahme/Richtwert.
 - Einheiten: Volumen in L (bei 20 °C, wenn nicht anders gesagt), Masse in kg (Malz) bzw. g (Hopfen), Temperatur in °C, Extrakt in °P (Masseprozent), Zeit in min, Leistung in kW.
@@ -178,7 +178,7 @@ Nur die Rechnungen, die für Sollwerte am Brautag nötig sind.
 - Umkehrung SG → °P: P = −616,868 + 1111,14·SG − 630,272·SG² + 135,997·SG³ [C].
 - Extraktmasse [kg] = V · ρ(P) · P / 100.
 - °Brix ↔ °P (unvergorene Würze): Brix = P · f, f = 1,03 (einstellbar, Refraktometer-Kalibrierfaktor) [C]. 12 °P ≙ 12,36 °Brix; 12,4 °Brix ≙ 12,04 °P.
-- Spindel-Temperaturkorrektur: Die Spindel ist auf 20 °C kalibriert. Gemessen wird bei T. Die Korrektur erfolgt über eine Dichtetabelle von Zuckerlösungen in Abhängigkeit von °P und T [C]. Empfehlung: Probe auf 20 °C abkühlen, sonst Tabellenkorrektur anwenden.
+- Spindel-Temperaturkorrektur: Die Spindel ist auf 20 °C kalibriert. Gemessen wird bei T. Die Korrektur erfolgt über eine Dichtetabelle von Zuckerlösungen in Abhängigkeit von °P und T [C]; Tabelle und Interpolation stehen in 14.3, Prüfwert G7 in 14.6. Empfehlung: Probe auf 20 °C abkühlen, sonst Tabellenkorrektur anwenden.
 - Refraktometer *nach* Gärbeginn (Alkohol verfälscht): Terrill-Formel (SG = 1 − 0,0044993·SW + 0,0117741·B + 0,000275806·SW² − 0,00127169·B² − 0,00000727999·SW³ + 0,0000632929·B³, B = Brix/f) [C, Quelle Terrill S]. Am Brautag nicht nötig.
 
 ### 4.2 Wasser: Dichte, Volumen heiß ↔ kalt, Füllhöhe
@@ -246,21 +246,22 @@ Zweck: realistische Nachisomerisierung und Soll-Endtemperatur vor dem Kühlen.
 - Kalibrierung: Der Faktor wird per Bisektion so gesetzt, dass die gemessene Endtemperatur getroffen wird.
 
 ### 4.8a Wärmemodelle für Aufheizen, Abkühlen und Kochen [C], Konstanten [U]
-Gemeinsamer Wärmeverlust eines Gefäßes (wie 4.8): Gefäß = (Volumen V, Durchmesser d, Deckel ja/nein, Emissionsgrad ε der Wand). Edelstahl/Aluminium ε = 0,3, Kunststoff/Glas/Holz ε = 0,9. Wand und Boden mit ε statt fest 0,3; Deckel ebenfalls mit ε.
+Gemeinsamer Wärmeverlust eines Gefäßes (wie 4.8): Gefäß = (Volumen V, Durchmesser d, Deckel ja/nein, Emissionsgrad ε der Wand). Edelstahl/Aluminium ε = 0,3, alle anderen Materialien (HDPE, PP, Emaille, Glas, Holz) ε = 0,9. Wand und Boden mit ε statt fest 0,3; Deckel ebenfalls mit ε.
 - **Durchmesser:** Topf aus der Anlage (Sudpfanne Ø); fehlt er, aus dem Volumen mit Höhe = Durchmesser bei 80 % Füllung: d = ∛(4 · 1,25 · V / π). Behälter aus dem Mittel von oben/unten; fehlt er, aus dem Nennvolumen mit H = D.
 - **Aufheizen mit Verlust:** Zeitschritt 6 s, T += (P − Verlust(T)) · Δt / C mit C = V · 4190 J/K (+ Zusatz, z. B. Malz 1,7 kJ/(kg·K) beim Maischen). Topf offen, Ziel 99,5 °C zum Kochen. Wird P ≤ Verlust oder sind 600 min erreicht: „nicht erreichbar“ ⇒ Hinweis „Heizquellen reichen nicht, weitere einschalten oder Topf abdecken“.
-- **Effektive Leistung:** P = K · Σ (eingeschaltete Anzahl · Nennleistung · Wirkungsgrad). Wirkungsgrad ohne Angabe: Gas 40 %, Elektro (Tauchsieder, Platte, Induktion) 90–100 % (Standard je Art). K = Kalibrierfaktor der Anlage (9.2, Standard 1). Mit einer kalibrierten **Gesamt-Heizleistung** der Anlage (9.1) gilt weiter die einfache Formel aus 8 ohne Verlustterm.
+- **Effektive Leistung:** P = K · Σ (eingeschaltete Anzahl · Nennleistung · Wirkungsgrad). Wirkungsgrad ohne Angabe: Standard je Art wie in 3.1 (Gasbrenner 40 %, Kochplatte/Induktion 75 %, Tauchsieder 95 %, All-in-One 90 %). K = Kalibrierfaktor der Anlage (9.2, Standard 1). Mit einer kalibrierten **Gesamt-Heizleistung** der Anlage (9.1) gilt weiter die einfache Formel aus 8 ohne Verlustterm.
 - **Kochleistung:** P_Kochen = Verdampfung [L/h] · 2257 / 3600 + Verlust(100 °C, offen, ohne Verdunstungsterm) [kW]. Umkehrung: Verdampfung bei Leistung P = (P − Verlust) · 3600 / 2257.
-- **Abkühlen:** wie 4.8, Zeitschritt 6 s; Abkühldauer bis T_Ziel per Interpolation im Schritt, „nicht erreichbar“ bei T_Ziel ≤ T_außen oder nach 72 h. Ohne Kühler wird als Ziel max(Anstelltemperatur, T_außen + 2 K) verwendet und auf 10 min gerundet; liegt das Ziel über der Anstelltemperatur, Hinweis „an diesem Tag nicht ganz auf Anstelltemperatur, kühler stellen“.
+- **Abkühlen:** wie 4.8, Zeitschritt 6 s; Abkühldauer bis T_Ziel per Interpolation im Schritt, „nicht erreichbar“ bei T_Ziel ≤ T_außen oder nach 72 h. Ohne Kühler wird als Ziel max(Anstelltemperatur, T_außen + 2 K) verwendet und kaufmännisch auf volle 10 min gerundet (…5 aufwärts); liegt das Ziel über der Anstelltemperatur, Hinweis „an diesem Tag nicht ganz auf Anstelltemperatur, kühler stellen“.
 - **Läuterwürze im Zwischenbehälter (Ein-Topf):** Start = Nachgusstemperatur − 3 K, Behälter mit Deckel, Wartezeit = halbe Läuterdauer + 5 · Handgriff ⇒ Starttemperatur für das Aufheizen zum Kochen.
 - **Hitzefestigkeit:** liegt die Ausschlagtemperatur über „hitzefest bis“ des Behälters, Dauer bis dahin im offenen Topf (Whirlpool-Faktor) als Vorschlag „noch ≈ z min offen im Topf stehen lassen“.
 - Prüfwerte [C], T_außen 20 °C:
   - Kunststoff-Eimer (ε 0,9) Ø 34 cm, 22,5 L ab 76 °C, 60 min: offen 58,9 °C, mit Deckel 66,0 °C.
   - Derselbe Eimer mit Deckel ab 90 °C: 66,7 °C nach 2 h, 36,9 °C nach 8 h, 22,1 °C nach 24 h.
   - Topf (ε 0,3) Ø 45 cm, 45 L ab 100 °C offen: 85,3 °C nach 30 min, 80,0 °C nach 45 min; mit Deckel 91,6 °C nach 60 min. Die Umkehrung (Abkühldauer bis 80,0 °C) ergibt 45 min.
-  - Hauptguss 32 L, 20 → 60 °C, 3 kW: ohne Verluste 29,9 min, mit Verlusten 31,9 min.
-  - Pfannevollwürze 51 L, Topf Ø 46 cm, 75 → 99 °C: 3 kW ⇒ 55,5 min, 5,65 kW ⇒ 20,2 min.
-  - Kochen halten bei 4 L/h Verdampfung: 3,09 kW.
+  - Hauptguss 32 L im Topf (ε 0,3) Ø 45 cm, offen, 20 → 60 °C, 3 kW: ohne Verluste 29,9 min, mit Verlusten 31,9 min. (Mit dem aus dem Volumen geschätzten Ø 37,1 cm wären es 31,4 min.)
+  - Pfannevollwürze 51 L, Topf (ε 0,3) Ø 46 cm, offen, 75 → 99 °C: 3 kW ⇒ 55,5 min, 5,65 kW ⇒ 20,2 min. (Bis 99,5 °C wie im Ablauf: 57,3 bzw. 20,7 min.)
+  - Kochen halten bei 4 L/h Verdampfung, derselbe Topf (51 L, Ø 46 cm): 3,09 kW. Die Umkehrung ergibt wieder 4 L/h; bei 0,1 kW keine Verdampfung.
+  - Aufheizen mit 0,3 kW (derselbe Topf, 75 → 99 °C): „nicht erreichbar“.
 
 ### 4.8b DMS-Schätzung [A], Konstanten [U]
 DMS (Dimethylsulfid) entsteht aus dem Vorläufer SMM des Malzes, wenn die Würze heiß ist, und wird beim offenen Kochen ausgetrieben. Die Schätzung gibt die **Größenordnung** an, nicht einen Messwert.
@@ -636,7 +637,7 @@ Jede Eingabe (Messwert, Rezept-/Braudatenfeld, Gerät) wird gegen einen übliche
 Mehrere auffällige Werte eines Schritts werden in einer Rückfrage gesammelt; „Korrigieren“ setzt den Cursor in das erste auffällige Feld.
 
 ## 8 Schätzungen am Brautag
-- **Aufheizzeit nach Rate:** t = (T_Ziel − T_Start) / Rate, gerundet auf ganze Minuten, 0 bei Abkühlen. Beispiel: 12 → 60,8 °C bei 1 K/min = 49 min.
+- **Aufheizzeit nach Rate:** t = (T_Ziel − T_Start) / Rate, kaufmännisch auf ganze Minuten gerundet (x,5 aufwärts), 0 bei Abkühlen. Beispiel: 12 → 60,8 °C bei 1 K/min = 49 min.
 - **Aufheizzeit nach Heizleistung:** t [min] = V · 4,2 · ΔT / (P · 60), V in L ≈ kg, P effektive Leistung in kW mit Verlusten [A]. Beispiel: 23,5 L von 75 auf 100 °C bei 3 kW = 13,7 min.
 - **Uhrzeiten:** Jeder kommende Schritt bekommt Beginn = Ende des vorigen (Zeitstrahl 5.6). Brauende = Ende des letzten Schritts. Wichtige Zwischenpunkte (Einmaischen, Läuterbeginn, Kochbeginn, Kochende, Anstellen) stehen im Kopf bzw. im Menü.
 - **Whirlpool-Endtemperatur:** Abkühlmodell 4.8 mit Ist-Volumen am Kochende.
@@ -650,7 +651,7 @@ Mehrere auffällige Werte eines Schritts werden in einer Rückfrage gesammelt; �
 
 ## 9 Auswertung und Kalibrierung
 ### 9.1 Kennzahlen eines Suds [C]
-- Sudhausausbeute (klassisch): SHA = P_Kochende · ρ(P) · V_Kochende,heiß · 0,96 / Schüttung [Q1]. Das Referenzprogramm rechnet mit dem auf 20 °C umgerechneten Volumen ohne 0,96 (gleichwertig). Beispiel: 12 °P, 23 L heiß, 4 kg ⇒ 69,44 %.
+- Sudhausausbeute (klassisch): SHA = P_Kochende · ρ(P) · V_Kochende,heiß · 0,96 / Schüttung [Q1]. Das Referenzprogramm rechnet mit dem auf 20 °C umgerechneten Volumen ohne 0,96 (gleichwertig bis auf Rundung, Faktor 0,96007 nach 4.2). Beispiel: 12 °P, 23 L heiß, 4 kg ⇒ 69,44 % (mit Umrechnung nach 4.2: 69,45 %).
 - Effektive Ausbeute = (SW_Anstellen − Zutatenextrakt) · ρ(SW_Anstellen) · V_Anstellen / Schüttung.
 - Verdampfungsrate [L/h] = (V_Kochbeginn − V_Kochende) · 60 / Kochdauer_Ist. Beispiel: 24,0 → 20,8 L in 70 min ⇒ 2,74 L/h.
 - Treberaufnahme [L/kg] = (HG + NG − Korrektur Wasser − V_Kochbeginn) / Schüttung.
@@ -728,7 +729,7 @@ Rezeptliste und Rezepteditor (Abschnitt 3), Anlagen, Einstellungen (3.8), Protok
 | F10 | Verdünnen 21 L, 12,8 → 12,0 °P | 1,4 L |
 | F11 | 24,5 L kochend → 20 °C | 23,52 L |
 | F12 | Tinseth 30 g/12 %/Pellets/20 L/60 min/Nachiso 20 | 48,1 IBU |
-| F13 | SHA 12 °P, 23 L heiß, 4 kg | 69,44 % |
+| F13 | SHA 12 °P, 23 L heiß, 4 kg | 69,44 % (Faktor 0,96; mit Umrechnung nach 4.2: 69,45 %) |
 | F14 | Whirlpool 20 L, Ø 36 cm, 20 °C, offen, 30 min | ≈ 80,9 °C |
 
 ### 11.2 Beispiel-Brautag – Schrittliste
@@ -811,6 +812,7 @@ Ungeprüfte Annahmen, vor einer Veröffentlichung mit Fachliteratur abzugleichen
 - Rehydrierzeit Trockenhefe 30 min (Herstellerangaben variieren 15–30 min [S])
 - Wärmemodelle 4.8a: Emissionsgrade, Wirkungsgrade je Heizart, Umfüllverlust 3 K, Durchmesserschätzung (P28)
 - DMS 4.8b: SMM je Malzfarbe, 80 % Übergang, Halbwertszeiten (38 min Umsatz, 5/60 min Austreiben), E_a, Anteil im Bier 40–70 %, Ampelgrenzen (P29); Faktor K (P30)
+- Tinseth 4.7: Bildung der „mittleren Stammwürze während des Kochens“ ist noch nicht beschrieben; wird mit dem Kapitel Rezeptberechnung (v1.0) festgelegt.
 
 ## 13 Änderungsverlauf
 | Datum | Version | Änderung |
@@ -824,6 +826,7 @@ Ungeprüfte Annahmen, vor einer Veröffentlichung mit Fachliteratur abzugleichen
 | 2026-12-05 | 0.9 | Teil B: Gärung und Messung (14: Restextrakt per Spindel/Refraktometer, Schnellgärprobe, Endvergärung, Gärverlauf), Abfüllen und Karbonisierung (15: CO₂-Grundlagen, Abfüllarten 1–6, Alkohol fertig, Flaschen, Richtwerte), Prüfwerte G1–G6 und A1–A8 |
 | 2026-12-05 | 0.8 | Schritt 0 „Brauanlage und Einstellungen“ (5.2, Code 16), Startseite 5.7 einmalig danach, Anlage nur noch in Schritt 0 wählbar |
 | 2026-11-29 | 0.4 | Anwendertest: Läuterruhe 30 min, Farbmalz in der Läuterruhe, Nachguss-Warmwasser erst in der Läuterruhe, Abwiegelisten und Hopfen-Stückelung (4.10), Messknopf und Anzeige der nächsten Kontrolle, frühes Kochende (siehe 13.3) |
+| 2026-12-06 | 0.9.1 | Vorbereitung Android S01 (Prüfwerte mit dem Referenzprogramm nachgerechnet): vollständige Eingaben der Prüfwerte 4.8a (Topf Ø 45 bzw. 46 cm, ε 0,3, offen; Ziel 99 statt 99,5 °C), Wirkungsgrade in 4.8a an 3.1 angeglichen (Platte/Induktion 75 %), Emissionsgrad 0,9 für alle Materialien außer Edelstahl/Aluminium (auch Emaille), Rundungsregeln (Aufheizminuten kaufmännisch, Abkühlen ohne Kühler auf 10 min), F13 mit beiden Rechenwegen, Verweis 4.1 → 14.3 und Prüfwert G7 Spindel-Temperaturkorrektur, offener Punkt mittlere Stammwürze für Tinseth |
 
 ### 13.1 Erkenntnisse aus der Referenzumsetzung (S16a)
 - **Schritte zusammenfassen, wo der Ablauf es nahelegt:**
@@ -957,6 +960,7 @@ Drei Messreihen je Sud. Jede Zeile: Zeitstempel, Werte, Bemerkung. „Tage“ = 
 | G4 | Refraktometer SW 12 °P, 6,5 °Brix, f 1,03: Terrill / linear / Standard / Novotny | SG 1,01271 / 1,01177 / 1,01159 / 1,01142 ⇒ 3,25 / 3,01 / 2,96 / 2,92 °P |
 | G5 | Rest-CO₂ ohne Überdruck bei 20 / 12 / 8 °C | 1,66 / 2,13 / 2,43 g/L |
 | G6 | CO₂ bei 1,5 bar und 8 °C (Nachgärung) | 6,02 g/L |
+| G7 | Spindel-Temperaturkorrektur (14.3), T_kal 20 °C: Anzeige 12,0 °P bei 20 / 30 / 60 °C; 10,0 °P bei 25 °C; 2,0 °P bei 15 °C | 12,00 / 12,69 / 15,96 °P; 10,32 °P; 1,76 °P |
 
 ## 15 Abfüllen und Karbonisierung
 Ziel: das Jungbier mit dem gewünschten CO₂-Gehalt abfüllen und die Mengen dafür (Zucker, Speise, Druck, Schlauchzeitpunkt) angeben.
