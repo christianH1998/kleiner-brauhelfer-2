@@ -26,8 +26,10 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v6
 
-      # Eigenes Python festlegen: mit dem Runner-Python 3.15 scheitert die Qt-Installation
-      # (aqtinstall) unter Windows (auch im win64-Workflow des Originals seit 2026-11)
+      # Qt ab 6.11 hat unter Windows eine neue Ordnerstruktur auf download.qt.io
+      # (qt6_611x/qt6_611x_msvc2022_64/). aqtinstall 3.3.0 (letztes Release, 2025-06)
+      # kennt sie nicht; der Fix (#1000) ist nur im Quellcode -> fester Commit.
+      # Wenn aqtinstall > 3.3.0 erscheint: aqtsource entfernen.
       - name: Setup Python
         uses: actions/setup-python@v5
         with:
@@ -40,6 +42,7 @@ jobs:
           arch: win64_msvc2022_64
           modules: qtwebengine qtwebchannel qtpositioning
           setup-python: false
+          aqtsource: 'git+https://github.com/miurahr/aqtinstall.git@4c759852b1108cc801d8e24979136b895b5155d4'
           cache: true
 
       - name: Build
