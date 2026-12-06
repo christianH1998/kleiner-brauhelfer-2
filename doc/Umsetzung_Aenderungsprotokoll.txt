@@ -1511,3 +1511,12 @@ scheinbaren statt dem tatsächlichen Restextrakt gerechnet und dadurch übersch�
 Zuckervorschlag war zu klein (Beispiel 20 L, 1 L Speise: 47,8 g statt 65,0 g).
 Betrifft nur noch nicht abgefüllte Sude mit Speise (abgefüllte werden nicht neu berechnet).
 Prüfung: Rundlauftest Abfüllart um den Fall "halbe Speise" erweitert.
+
+
+Release v2.6.5-ext.1 (2026-12-06): Erste eigene Windows-Version des Forks.
+- Neuer Workflow "release-win64" (.github/workflows/build.yml): Beim Push eines Tags "v*"
+  baut GitHub die Windows-Version (Qt 6.11, inkl. Qt- und VC-Runtime-DLLs) und legt sie als
+  ZIP an ein Release im Fork. Tags mit -rc/-beta/-test werden Vorab-Releases.
+- Update-Prüfung ("Nach Updates suchen") fragt jetzt die Releases des Forks ab statt des
+  Originals (das Original öffnet die Datenbanken ab Version 2010 nicht).
+Bedienung: ZIP vom Release herunterladen, entpacken, kleiner-brauhelfer-2.exe starten.
