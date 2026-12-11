@@ -234,7 +234,7 @@ QList<DlgBrauprotokoll::Eintrag> DlgBrauprotokoll::eintraege() const
         const Brauhelfer::RastTyp typ = static_cast<Brauhelfer::RastTyp>(mp->data(r, ModelMaischplan::ColTyp).toInt());
         const double tRast = mp->data(r, ModelMaischplan::ColTempRast).toDouble();
         const QString tText = grad(tRast);
-        const QString name = mp->data(r, ModelMaischplan::ColName).toString();
+        const QString name = ModelMaischplan::anzeigeName(mp->data(r, ModelMaischplan::ColName));
         const QString text = tr("Maischen %1: %2 (%3)").arg(r + 1).arg(name, tText);
         const QString info = tr("Schritt %1 des Maischplans.").arg(r + 1);
         if (typ != Brauhelfer::RastTyp::Einmaischen)

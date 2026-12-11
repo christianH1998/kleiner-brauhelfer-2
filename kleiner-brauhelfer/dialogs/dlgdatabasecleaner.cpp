@@ -160,7 +160,7 @@ DlgDatabaseCleaner::DlgDatabaseCleaner(QWidget *parent) :
         [this](){return this->testNullField(bh->modelAusruestung(), {ModelAusruestung::ColID, ModelAusruestung::ColName}, 0);},
         [this](){return this->testNullField(bh->modelGeraete(), {ModelGeraete::ColAusruestungAnlagenID, ModelGeraete::ColBezeichnung}, 2);},
         [this](){return this->testNullField(bh->modelWasser(), {ModelWasser::ColName}, 0);},
-        [this](){return this->testNullField(bh->modelMaischplan(), {ModelMaischplan::ColSudID, ModelMaischplan::ColName, ModelMaischplan::ColTempRast, ModelMaischplan::ColDauerRast}, 1);},
+        [this](){return this->testNullField(bh->modelMaischplan(), {ModelMaischplan::ColSudID, ModelMaischplan::ColTempRast, ModelMaischplan::ColDauerRast}, 1);},
         [this](){return this->testNullField(bh->modelMalzschuettung(), {ModelMalzschuettung::ColSudID, ModelMalzschuettung::ColName}, 1);},
         [this](){return this->testNullField(bh->modelHopfengaben(), {ModelHopfengaben::ColSudID, ModelHopfengaben::ColName}, 1);},
         [this](){return this->testNullField(bh->modelHefegaben(), {ModelHefegaben::ColSudID, ModelHefegaben::ColName}, 1);},

@@ -49,6 +49,7 @@ WdgRast::WdgRast(SudObject *sud, int row, QLayout* parentLayout, QWidget *parent
     ui->gridLayout_7->addWidget(mLblMalzeInfo, 2, 1, 1, 6);
 
     ui->cbRast->setCompleter(nullptr);
+    ui->cbRast->setPlaceholderText(tr("Rast"));
     connect(qApp, &QApplication::focusChanged, this, &WdgRast::focusChanged);
     connect(ui->cbRast->lineEdit(), &QLineEdit::textEdited, this, &WdgRast::cbRastTextEdited);
 
@@ -127,7 +128,25 @@ void WdgRast::updateListe()
     }
     else
     {
-        ui->cbRast->addItem(name());
+        if (!name().isEmpty())
+            ui->cbRast->addItem(name());
+    }
+    setzeNamenAnzeige();
+}
+
+void WdgRast::setzeNamenAnzeige()
+{
+    // ext-s21: leerer Name = Platzhalter "Rast"; Index passend zum Namen setzen (-1, wenn nicht
+    // in der Liste), damit die Auswahl des ersten Listeneintrags currentIndexChanged ausloest
+    const QString n = name();
+    const int idx = n.isEmpty() ? -1 : ui->cbRast->findText(n);
+    if (ui->cbRast->currentIndex() != idx)
+        ui->cbRast->setCurrentIndex(idx);
+    if (ui->cbRast->isEditable())
+    {
+        if (ui->cbRast->currentText() != n)
+            ui->cbRast->setEditText(n);
+        ui->cbRast->lineEdit()->setPlaceholderText(tr("Rast"));
     }
 }
 
@@ -157,7 +176,7 @@ void WdgRast::updateValues()
     ui->btnNachUnten->setVisible(mEnabled);
 
     if (!ui->cbRast->hasFocus())
-        ui->cbRast->setCurrentText(name());
+        setzeNamenAnzeige();
     if (!ui->cbTyp->hasFocus())
         ui->cbTyp->setCurrentIndex(data(ModelMaischplan::ColTyp).toInt());
     if (!ui->tbMengeWasser->hasFocus())
@@ -338,8 +357,10 @@ void WdgRast::on_cbRast_currentTextChanged(const QString &text)
         setData(ModelMaischplan::ColName, text);
 }
 
-void WdgRast::on_cbRast_currentIndexChanged(int index)
+void WdgRast::on_cbRast_activated(int index)
 {
+    // ext-s21: activated statt currentIndexChanged - kommt bei jeder Auswahl aus der Liste, auch
+    // wenn der Index schon stimmt (leerer Name mit Index 0 -> "Gummirast" setzte sonst keine Werte)
     if (ui->cbRast->hasFocus() && !mRastNameManuallyEdited)
     {
         switch (static_cast<Brauhelfer::RastTyp>(data(ModelMaischplan::ColTyp).toInt()))
@@ -390,7 +411,7 @@ void WdgRast::on_cbTyp_currentIndexChanged(int index)
             setData(ModelMaischplan::ColName, tr("Einmaischen"));
             break;
         case Brauhelfer::RastTyp::Aufheizen:
-            setData(ModelMaischplan::ColName, ui->cbRast->itemText(0));
+            setData(ModelMaischplan::ColName, QStringLiteral("")); // ext-s21: leer, Platzhalter "Rast"
             break;
         case Brauhelfer::RastTyp::Zubruehen:
             setData(ModelMaischplan::ColName, tr("Zubrühen"));

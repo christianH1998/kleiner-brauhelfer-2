@@ -33,7 +33,7 @@ private slots:
     void focusChanged(QWidget *old, QWidget *now);
     void cbRastTextEdited();
     void on_cbRast_currentTextChanged(const QString &text);
-    void on_cbRast_currentIndexChanged(int index);
+    void on_cbRast_activated(int index);
     void on_cbTyp_currentIndexChanged(int index);
     void on_tbMengeWasser_valueChanged(double value);
     void on_tbAnteilWasser_valueChanged(double value);
@@ -66,6 +66,7 @@ private:
 
 private:
     void checkEnabled();
+    void setzeNamenAnzeige();
     void updateMalzZugabe(bool sichtbar);
 
 private:

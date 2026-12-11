@@ -11,6 +11,12 @@
 #include "widgets/widgetdecorator.h"
 #include "commands/undostack.h"
 #include "commands/setmesswertcommand.h"
+#include "hefeanstellen.h"
+#include "widgets/combobox.h"
+#include "widgets/pushbutton.h"
+#include "widgets/spinbox.h"
+#include <QHBoxLayout>
+#include <QLabel>
 
 extern Settings* gSettings;
 
@@ -108,6 +114,130 @@ void TabBraudaten::setup(SudObject *sud)
     connect(ui->wdgBemerkung, &WdgBemerkung::changed, this, [this](const QString& html){gUndoStack->push(new SetModelDataCommand(mSud->bh()->modelSud(), mSud->row(), ModelSud::ColBemerkungBrauen, html));});
 
     WidgetDecorator::addDecorator(findChildren<QWidget*>());
+
+    setupHefe();
+}
+
+void TabBraudaten::setupHefe()
+{
+    // ext-s21: Zeile "Hefe" (Art, Hefe aus den Rohstoffen, Anzahl) und Zeile "Anstellen" (Anstelltag)
+    QHBoxLayout *hl = new QHBoxLayout(ui->wdgHefe);
+    hl->setContentsMargins(0, 0, 0, 0);
+    mCbHefeArt = new ComboBox(ui->wdgHefe);
+    mCbHefeArt->addItem(tr("Trockenhefe"));
+    mCbHefeArt->addItem(tr("Flüssighefe"));
+    mCbHefeArt->setNurAuswahlliste(true);
+    mCbHefeArt->setToolTip(tr("Art der Hefe. Ergibt sich aus der gewählten Hefe; ein Wechsel öffnet die Auswahl der Hefen dieser Art. "
+                              "Bei Trockenhefe entfällt der Hefestarter."));
+    hl->addWidget(mCbHefeArt);
+    mBtnHefe = new PushButton(ui->wdgHefe);
+    mBtnHefe->setToolTip(tr("Hefe aus den Rohstoffen wählen. Es ist dieselbe Hefe wie im Reiter Rezept (Hefegaben)."));
+    hl->addWidget(mBtnHefe, 1);
+    hl->addWidget(new QLabel(tr("Anzahl"), ui->wdgHefe));
+    mTbHefeAnzahl = new SpinBox(ui->wdgHefe);
+    mTbHefeAnzahl->setRange(1, 99);
+    hl->addWidget(mTbHefeAnzahl);
+    mLblHefeEmpfohlen = new QLabel(ui->wdgHefe);
+    hl->addWidget(mLblHefeEmpfohlen);
+    mLblHefeWeitere = new QLabel(tr("weitere Hefen im Reiter Rezept"), ui->wdgHefe);
+    hl->addWidget(mLblHefeWeitere);
+    connect(mCbHefeArt, &QComboBox::activated, this, &TabBraudaten::hefeArtGewaehlt);
+    connect(mBtnHefe, &QPushButton::clicked, this, [this]() {
+        HefeAnstellen::hefeWaehlen(this, mSud, mCbHefeArt->currentIndex() == 0 ? Brauhelfer::HefeTyp::Trocken : Brauhelfer::HefeTyp::Fluessig);
+        updateHefe();
+    });
+    connect(mTbHefeAnzahl, &QSpinBox::valueChanged, this, [this](int value) {
+        if (mTbHefeAnzahl->hasFocus())
+            HefeAnstellen::setAnzahl(mSud, value);
+    });
+
+    hl = new QHBoxLayout(ui->wdgAnstelltag);
+    hl->setContentsMargins(0, 0, 0, 0);
+    mCbAnstellen = new ComboBox(ui->wdgAnstelltag);
+    mCbAnstellen->addItem(tr("am Brautag"));
+    mCbAnstellen->addItem(tr("später"));
+    mCbAnstellen->setNurAuswahlliste(true);
+    mCbAnstellen->setToolTip(tr("Hefe am Brautag oder an einem späteren Tag zugeben (z. B. nach dem Abkühlen über Nacht). "
+                                "Später: Der Braumodus endet ohne Anstellen; angestellt wird im Reiter Gärverlauf mit „Jetzt anstellen…“. "
+                                "Die Gärung zählt ab dem Anstellzeitpunkt."));
+    hl->addWidget(mCbAnstellen);
+    mTbAnstelltag = new SpinBox(ui->wdgAnstelltag);
+    mTbAnstelltag->setRange(1, 30);
+    hl->addWidget(mTbAnstelltag);
+    mLblAnstelltagEinheit = new QLabel(tr("Tage nach dem Brautag"), ui->wdgAnstelltag);
+    hl->addWidget(mLblAnstelltagEinheit);
+    mLblAnstelldatum = new QLabel(ui->wdgAnstelltag);
+    hl->addWidget(mLblAnstelldatum, 1);
+    connect(mCbAnstellen, &QComboBox::activated, this, [this](int index) {
+        HefeAnstellen::setAnstelltag(mSud, index == 0 ? 0 : qMax(1, mTbAnstelltag->value()));
+        updateHefe();
+    });
+    connect(mTbAnstelltag, &QSpinBox::valueChanged, this, [this](int value) {
+        if (mTbAnstelltag->hasFocus())
+            HefeAnstellen::setAnstelltag(mSud, value);
+    });
+}
+
+void TabBraudaten::hefeArtGewaehlt(int index)
+{
+    const Brauhelfer::HefeTyp neu = index == 0 ? Brauhelfer::HefeTyp::Trocken : Brauhelfer::HefeTyp::Fluessig;
+    const bool hatHefe = !HefeAnstellen::zeilen(mSud).isEmpty();
+    if (!hatHefe || HefeAnstellen::art(mSud) != neu)
+        HefeAnstellen::hefeWaehlen(this, mSud, neu);
+    updateHefe(); // bei Abbruch springt die Art zurueck
+}
+
+void TabBraudaten::updateHefe()
+{
+    if (!mCbHefeArt)
+        return;
+    const bool gebraut = mSud->getStatus() != static_cast<int>(Brauhelfer::SudStatus::Rezept) && !gSettings->ForceEnabled;
+    ModelHefegaben *mh = mSud->bh()->modelHefegaben();
+    const QList<int> z = HefeAnstellen::zeilen(mSud);
+    const bool hatHefe = !z.isEmpty();
+    const QString name = hatHefe ? mh->data(z.first(), ModelHefegaben::ColName).toString() : QString();
+    const bool trocken = hatHefe && HefeAnstellen::art(mSud) == Brauhelfer::HefeTyp::Trocken;
+
+    if (!mCbHefeArt->hasFocus() || !mCbHefeArt->view()->isVisible())
+        mCbHefeArt->setCurrentIndex(trocken ? 0 : 1);
+    mBtnHefe->setText(hatHefe ? name : tr("Hefe wählen…"));
+    mBtnHefe->setError(hatHefe && mSud->bh()->modelHefe()->getRowWithValue(ModelHefe::ColName, name) < 0);
+    if (!mTbHefeAnzahl->hasFocus())
+        mTbHefeAnzahl->setValue(hatHefe ? qMax(1, mh->data(z.first(), ModelHefegaben::ColMenge).toInt()) : 1);
+    const int empfohlen = hatHefe ? HefeAnstellen::empfohleneAnzahl(mSud, name) : 0;
+    mLblHefeEmpfohlen->setText(tr("empfohlen %1").arg(empfohlen));
+    mLblHefeEmpfohlen->setVisible(empfohlen > 0);
+    mLblHefeWeitere->setVisible(z.size() > 1);
+    mTbHefeAnzahl->setVisible(hatHefe);
+    mCbHefeArt->setEnabled(!gebraut);
+    mBtnHefe->setEnabled(!gebraut);
+    mTbHefeAnzahl->setEnabled(!gebraut);
+
+    // Trockenhefe: kein Hefestarter; ein vorhandener Wert (Bestandsdaten) bleibt sichtbar, weil er
+    // in die Gesamtwürzemenge eingeht
+    const bool starterAusblenden = trocken && qAbs(mSud->getMengeHefestarter()) <= 0.005;
+    for (QWidget *wdg : {static_cast<QWidget*>(ui->label_39), static_cast<QWidget*>(ui->tbMengeHefestarter),
+                         static_cast<QWidget*>(ui->lblSpeisemengeNoetigEinheit_2), static_cast<QWidget*>(ui->wdgHefestarter)})
+        wdg->setVisible(!starterAusblenden);
+
+    // Anstelltag
+    const int tag = mh->anstelltag(mSud->id());
+    if (!mCbAnstellen->hasFocus() || !mCbAnstellen->view()->isVisible())
+        mCbAnstellen->setCurrentIndex(tag > 0 ? 1 : 0);
+    if (!mTbAnstelltag->hasFocus())
+        mTbAnstelltag->setValue(qMax(1, tag));
+    mTbAnstelltag->setVisible(tag > 0);
+    mLblAnstelltagEinheit->setVisible(tag > 0);
+    mCbAnstellen->setEnabled(!gebraut && hatHefe);
+    mTbAnstelltag->setEnabled(!gebraut && hatHefe);
+    const QDateTime angestellt = mSud->bh()->modelSud()->anstellzeitpunkt(mSud->row());
+    const QDateTime braudatum = mSud->getBraudatum();
+    if (angestellt.isValid())
+        mLblAnstelldatum->setText(tr("angestellt am %1").arg(QLocale().toString(angestellt, QLocale::ShortFormat)));
+    else if (tag > 0 && braudatum.isValid())
+        mLblAnstelldatum->setText(tr("am %1").arg(QLocale().toString(braudatum.date().addDays(tag), QLocale::ShortFormat)));
+    else
+        mLblAnstelldatum->clear();
 }
 
 void TabBraudaten::saveSettings()
@@ -338,6 +468,8 @@ void TabBraudaten::updateValues()
 
     ui->chartBraudaten->update(mSud);
     ui->chartAusbeute->update(mSud);
+
+    updateHefe();
 }
 
 void TabBraudaten::on_tbBraudatum_dateChanged(const QDate &date)
@@ -537,10 +669,19 @@ void TabBraudaten::on_btnSudGebraut_clicked()
             dlg.exec();
         }
 
+        // ext-s21: Wird die Hefe erst spaeter zugegeben, legt "Jetzt anstellen" die ersten
+        // Gaerverlauf-Eintraege an; sonst beginnt die Gaerung mit dem Anstellzeitpunkt (Braumodus)
+        // bzw. dem Braudatum
+        if (mSud->bh()->modelSud()->anstellenOffen(mSud->row()))
+            return;
+        QDateTime beginn = mSud->bh()->modelSud()->anstellzeitpunkt(mSud->row());
+        if (!beginn.isValid())
+            beginn = mSud->getBraudatum();
+
         if (mSud->modelSchnellgaerverlauf()->rowCount() == 0)
         {
             QMap<int, QVariant> values({{ModelSchnellgaerverlauf::ColSudID, mSud->id()},
-                                        {ModelSchnellgaerverlauf::ColZeitstempel, mSud->getBraudatum()},
+                                        {ModelSchnellgaerverlauf::ColZeitstempel, beginn},
                                         {ModelSchnellgaerverlauf::ColRestextrakt, mSud->getSWIst()}});
             mSud->modelSchnellgaerverlauf()->append(values);
         }
@@ -548,7 +689,7 @@ void TabBraudaten::on_btnSudGebraut_clicked()
         if (mSud->modelHauptgaerverlauf()->rowCount() == 0)
         {
             QMap<int, QVariant> values({{ModelHauptgaerverlauf::ColSudID, mSud->id()},
-                                        {ModelHauptgaerverlauf::ColZeitstempel, mSud->getBraudatum()},
+                                        {ModelHauptgaerverlauf::ColZeitstempel, beginn},
                                         {ModelHauptgaerverlauf::ColRestextrakt, mSud->getSWIst()}});
             mSud->modelHauptgaerverlauf()->append(values);
         }

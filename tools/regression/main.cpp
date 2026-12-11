@@ -1074,11 +1074,38 @@ static int rundlaufAbfuellart(Brauhelfer& bh, QTextStream& out)
         if (!gleich(zahl(ModelSud::ColZuckerAnteil), vorschlag * menge)) p << QStringLiteral("Art 1: Zucker != Vorschlag*Menge");
         if (zahl(ModelSud::ColSpeiseAnteil) != 0.0) p << QStringLiteral("Art 1: Speise != 0");
         {
-            const double sre = zahl(ModelSud::ColSREIst);
+            const double sre = sud->sreEnde(row); // ext-s21: ohne Schnellgaerprobe geschaetzt
             const double v = zahl(ModelSud::ColVerschneidungAbfuellen);
             const double alc = BierCalc::alkoholVonZucker(vorschlag);
             const double soll = BierCalc::alkohol(sw, sre, alc) / (1 + (alc > 0 ? v : 0.0) / menge);
             if (!gleich(zahl(ModelSud::Colerg_Alkohol), soll)) p << QStringLiteral("Art 1: Alkohol %1 statt %2").arg(zahl(ModelSud::Colerg_Alkohol)).arg(soll);
+        }
+        // 3a) ext-s21: ohne Schnellgaerprobe wird die Endvergaerung aus dem Vergaerungsgrad geschaetzt;
+        //     ein hoeherer Restextrakt im Jungbier ergibt weniger Zucker
+        {
+            const QVariant sgpVorher = sud->data(row, ModelSud::ColSchnellgaerprobeAktiv);
+            const QVariant sreAlt = sud->data(row, ModelSud::ColSWJungbier);
+            setze(ModelSud::ColSchnellgaerprobeAktiv, false);
+            const double sreErw = zahl(ModelSud::ColSREErwartet);
+            setze(ModelSud::ColSWJungbier, sreErw);
+            const double z0 = zahl(ModelSud::ColZuckerAnteil);
+            const double a0 = zahl(ModelSud::Colerg_Alkohol);
+            setze(ModelSud::ColSWJungbier, sreErw + 1.0);
+            const double z1 = zahl(ModelSud::ColZuckerAnteil);
+            const double a1 = zahl(ModelSud::Colerg_Alkohol);
+            if (!gleich(sud->sreEnde(row), sreErw) || !sud->sreEndeGeschaetzt(row))
+                p << QStringLiteral("Art 1 ohne Probe: Endvergaerung %1 statt %2").arg(sud->sreEnde(row)).arg(sreErw);
+            if (z0 > 0.0 && !(z1 < z0))
+                p << QStringLiteral("Art 1 ohne Probe: Restextrakt +1 °P, Zucker %1 nicht kleiner als %2").arg(z1).arg(z0);
+            // Endvergaerung gleich, nur weniger Zucker => etwas weniger Alkohol
+            if (z0 > 0.0 && !(a1 < a0))
+                p << QStringLiteral("Art 1 ohne Probe: Alkohol %1 nicht kleiner als %2").arg(a1).arg(a0);
+            // Jungbier weiter vergoren als erwartet => keine negative Restvergaerung
+            setze(ModelSud::ColSWJungbier, std::max(0.0, sreErw - 0.5));
+            if (!gleich(sud->sreEnde(row), std::max(0.0, sreErw - 0.5)))
+                p << QStringLiteral("Art 1 ohne Probe: Endvergaerung nicht auf Jungbier begrenzt");
+            setze(ModelSud::ColSWJungbier, sreAlt);
+            setze(ModelSud::ColSchnellgaerprobeAktiv, sgpVorher);
         }
 
         // 4) Zucker je Flasche: ohne festen Wert = Vorschlag, mit festem Wert = fest; keine Verduennung
@@ -1088,7 +1115,7 @@ static int rundlaufAbfuellart(Brauhelfer& bh, QTextStream& out)
         setze(ModelSud::ColZuckerProLiter, 6.0);
         if (!gleich(zahl(ModelSud::ColZuckerAnteil), 6.0 * menge)) p << QStringLiteral("Art 2: Zucker != 6 g/L * Menge");
         {
-            const double soll = BierCalc::alkohol(sw, zahl(ModelSud::ColSREIst), BierCalc::alkoholVonZucker(6.0));
+            const double soll = BierCalc::alkohol(sw, sud->sreEnde(row), BierCalc::alkoholVonZucker(6.0));
             if (!gleich(zahl(ModelSud::Colerg_Alkohol), soll)) p << QStringLiteral("Art 2: Alkohol %1 statt %2").arg(zahl(ModelSud::Colerg_Alkohol)).arg(soll);
         }
         setze(ModelSud::ColZuckerProLiter, 0.0);
@@ -1104,7 +1131,7 @@ static int rundlaufAbfuellart(Brauhelfer& bh, QTextStream& out)
         setze(ModelSud::ColAbfuellart, 4);
         setze(ModelSud::ColSchnellgaerprobeAktiv, false);
         if (zahl(ModelSud::ColZuckerAnteil) != 0.0) p << QStringLiteral("Art 4: Zucker != 0");
-        if (!gleich(zahl(ModelSud::Colerg_Alkohol), BierCalc::alkohol(sw, zahl(ModelSud::ColSREErwartet)))) p << QStringLiteral("Art 4: Alkohol != Rezept");
+        if (!gleich(zahl(ModelSud::Colerg_Alkohol), BierCalc::alkohol(sw, sud->sreEnde(row)))) p << QStringLiteral("Art 4: Alkohol != Rezept");
         setze(ModelSud::ColSchnellgaerprobeAktiv, true);
         if (!gleich(zahl(ModelSud::Colerg_Alkohol), BierCalc::alkohol(sw, zahl(ModelSud::ColSWSchnellgaerprobe)))) p << QStringLiteral("Art 4: Alkohol != Schnellgaerprobe");
         const double alcSpunden = zahl(ModelSud::Colerg_Alkohol);
@@ -1114,7 +1141,7 @@ static int rundlaufAbfuellart(Brauhelfer& bh, QTextStream& out)
         for (bool sgp : {true, false})
         {
             setze(ModelSud::ColSchnellgaerprobeAktiv, sgp);
-            const double sreEnde = sgp ? zahl(ModelSud::ColSWSchnellgaerprobe) : zahl(ModelSud::ColSREErwartet);
+            const double sreEnde = sud->sreEnde(row); // ext-s21: hoechstens Restextrakt Jungbier
             const double sollSre = BierCalc::gruenschlauchzeitpunkt(zahl(ModelSud::ColCO2), sw, sreEnde, zahl(ModelSud::ColTemperaturJungbier));
             const double z = std::round(zahl(ModelSud::ColSWJungbier) * 10.0) >= std::round(sollSre * 10.0) ? 0.0
                            : std::max(0.0, BierCalc::zucker(zahl(ModelSud::ColCO2), sw, sreEnde, zahl(ModelSud::ColSWJungbier), zahl(ModelSud::ColTemperaturJungbier))) * menge;
@@ -1152,7 +1179,7 @@ static int rundlaufAbfuellart(Brauhelfer& bh, QTextStream& out)
             if (std::isfinite(noetig) && noetig > 0.0 && menge > 0.0)
             {
                 setze(ModelSud::ColSpeisemenge, noetig / 2.0);
-                const double sre = zahl(ModelSud::ColSREIst);
+                const double sre = sud->sreEnde(row);
                 const double zGes = BierCalc::zucker(zahl(ModelSud::ColCO2), sw, sre, zahl(ModelSud::ColSWJungbier), zahl(ModelSud::ColTemperaturKarbonisierung)) * menge;
                 const double soll = zGes - (noetig / 2.0) * BierCalc::co2Vergaerung(sw, BierCalc::toTRE(sw, sre)) / BierCalc::co2Zucker();
                 if (!gleich(zahl(ModelSud::ColZuckerAnteil), soll))
@@ -2117,15 +2144,96 @@ static int rundlaufBraumodus(Brauhelfer& bh, QTextStream& out)
         if (!ok)
             out << "      " << probleme.join(QStringLiteral("\n      ")) << "\n";
     }
+    // ext-s21: Anstellen an einem spaeteren Tag (Anstelltag 1): ohne Anstellen-Schritte und ohne
+    // Nebenaufgabe 10, Hinweis im Endschritt; mit Anstellzeitpunkt kommen die Schritte zurueck;
+    // Gaerbeginn = Braudatum + Anstelltag bzw. Anstellzeitpunkt
+    {
+        ModelHefegaben* mhe = bh.modelHefegaben();
+        for (int row = 0; row < sud->rowCount(); ++row)
+        {
+            const QVariant sudId = sud->data(row, ModelSud::ColID);
+            const QList<int> anstell = mhe->anstellZeilen(sudId);
+            if (anstell.isEmpty() || mhe->anstelltag(sudId) != 0)
+                continue;
+            QStringList probleme;
+            auto pruefe = [&](bool bedingung, const QString& text) { if (!bedingung) probleme << text; };
+            auto hat = [](const QList<Brauablauf::Schritt>& l, const QString& id) {
+                for (const auto& s : l) if (s.id == id) return true;
+                return false;
+            };
+            const QVariant zugegebenAlt = mhe->data(anstell.first(), ModelHefegaben::ColZugegeben);
+            const QDateTime braudatum = sud->data(row, ModelSud::ColBraudatum).toDateTime();
+            const QList<Brauablauf::Schritt> normal = Brauablauf::erzeugen(&bh, row, e);
+            pruefe(hat(normal, QStringLiteral("a.hefe")) && hat(normal, QStringLiteral("a.verduennen")), QStringLiteral("am Brautag: Anstellen-Schritte fehlen"));
+            for (int r : anstell)
+                mhe->setData(r, ModelHefegaben::ColZugabeNach, 1);
+            for (int r : anstell)
+                mhe->setData(r, ModelHefegaben::ColZugegeben, false);
+            pruefe(mhe->anstelltag(sudId) == 1 && mhe->anstellZeilen(sudId) == anstell, QStringLiteral("Anstelltag/Anstell-Hefen nach Aenderung falsch"));
+            pruefe(sud->anstellenOffen(row), QStringLiteral("Anstellen nicht offen"));
+            if (braudatum.isValid())
+                pruefe(sud->gaerbeginn(row) == braudatum.addDays(1), QStringLiteral("Gaerbeginn nicht Braudatum + 1"));
+            const QList<Brauablauf::Schritt> spaeter = Brauablauf::erzeugen(&bh, row, e);
+            pruefe(!hat(spaeter, QStringLiteral("a.verduennen")) && !hat(spaeter, QStringLiteral("a.anstellwuerze")) && !hat(spaeter, QStringLiteral("a.hefe")),
+                   QStringLiteral("Anstelltag 1: Anstellen-Schritte noch vorhanden"));
+            pruefe(spaeter.size() == normal.size() - 3, QStringLiteral("Anstelltag 1: %1 statt %2 Schritte").arg(spaeter.size()).arg(normal.size() - 3));
+            pruefe(!spaeter.isEmpty() && spaeter.last().id == QStringLiteral("ende") && spaeter.last().anweisung.contains(QStringLiteral("Jetzt anstellen")),
+                   QStringLiteral("Anstelltag 1: Hinweis im Endschritt fehlt"));
+            {
+                const QVector<QDateTime> plan = Brauablauf::zeitplan(spaeter, &bh, sudId, 0, braustart, braustart);
+                for (const auto& n : Brauablauf::nebenaufgaben(spaeter, plan, &bh, row, e))
+                    pruefe(n.k != 10, QStringLiteral("Anstelltag 1: Nebenaufgabe 10 (Hefe) vorhanden"));
+            }
+            // "Jetzt anstellen": Anstellzeitpunkt => Gaerbeginn, nicht mehr offen, Schritte wieder da
+            const QDateTime t = braustart.addDays(1).addSecs(3600);
+            sud->setzeMesswert(row, ModelMesswerte::SchrittAnstellen, ModelMesswerte::GroesseBeginn, ModelMesswerte::zeitWert(t), ModelMesswerte::MethodeUhr);
+            pruefe(sud->anstellzeitpunkt(row) == t && sud->gaerbeginn(row) == t, QStringLiteral("Anstellzeitpunkt/Gaerbeginn falsch"));
+            pruefe(!sud->anstellenOffen(row), QStringLiteral("nach Anstellen noch offen"));
+            pruefe(Brauablauf::erzeugen(&bh, row, e).size() == normal.size(), QStringLiteral("mit Anstellzeitpunkt nicht alle Schritte"));
+            sud->setzeMesswert(row, ModelMesswerte::SchrittAnstellen, ModelMesswerte::GroesseBeginn, QVariant());
+            // zurueck
+            for (int r : anstell)
+                mhe->setData(r, ModelHefegaben::ColZugabeNach, 0);
+            for (int r : anstell)
+                mhe->setData(r, ModelHefegaben::ColZugegeben, zugegebenAlt);
+            pruefe(mhe->anstelltag(sudId) == 0 && !sud->anstellenOffen(row) && Brauablauf::erzeugen(&bh, row, e).size() == normal.size(),
+                   QStringLiteral("Rueckweg Anstelltag"));
+            if (!probleme.isEmpty())
+                ++fehler;
+            out << (probleme.isEmpty() ? "OK    " : "FEHLER") << " Anstelltag 1, Sud '" << sud->data(row, ModelSud::ColSudname).toString()
+                << "' (" << normal.size() << " -> " << spaeter.size() << " Schritte)\n";
+            if (!probleme.isEmpty())
+                out << "      " << probleme.join(QStringLiteral("\n      ")) << "\n";
+        }
+    }
     // Kuenstlicher Maischplan mit Zubruehen und Dekoktion (in der Testdatenbank nicht vorhanden)
     if (sud->rowCount() > 0)
     {
         QStringList probleme;
         auto pruefe = [&](bool bedingung, const QString& text) { if (!bedingung) probleme << text; };
-        const int row = 0;
-        const QVariant sudId = sud->data(row, ModelSud::ColID);
+        // Sud ohne Zuschuetten-Zeile: eine Farbmalz-Zeile am Ende geht in der Laeuterruhe auf und
+        // wuerde durch die angehaengten Zeilen zum eigenen Schritt (ext-s21, datenabhaengig)
         ModelMaischplan* mp = bh.modelMaischplan();
-        const int vorher = Brauablauf::erzeugen(&bh, row, e).size();
+        int row = 0;
+        for (int r = 0; r < sud->rowCount(); ++r)
+        {
+            bool zuschuetten = false;
+            for (int m = 0; m < mp->rowCount(); ++m)
+                if (mp->data(m, ModelMaischplan::ColSudID) == sud->data(r, ModelSud::ColID) && !mp->data(m, ModelMaischplan::ColDeleted).toBool() &&
+                    mp->data(m, ModelMaischplan::ColTyp).toInt() == static_cast<int>(Brauhelfer::RastTyp::Zuschuetten))
+                    zuschuetten = true;
+            if (!zuschuetten)
+            {
+                row = r;
+                break;
+            }
+        }
+        const QVariant sudId = sud->data(row, ModelSud::ColID);
+        const QList<Brauablauf::Schritt> schritteVorher = Brauablauf::erzeugen(&bh, row, e);
+        const int vorher = schritteVorher.size();
+        QStringList idsVorher;
+        for (const auto& s : schritteVorher)
+            idsVorher << s.id;
         int rZ = mp->append({{ModelMaischplan::ColSudID, sudId}, {ModelMaischplan::ColName, QStringLiteral("Test Zubruehen")}});
         mp->setData(rZ, ModelMaischplan::ColTyp, static_cast<int>(Brauhelfer::RastTyp::Zubruehen));
         int rD = mp->append({{ModelMaischplan::ColSudID, sudId}, {ModelMaischplan::ColName, QStringLiteral("Test Dekoktion")}});
@@ -2141,7 +2249,7 @@ static int rundlaufBraumodus(Brauhelfer& bh, QTextStream& out)
         for (const QString& teil : {QStringLiteral(".ziehen"), QStringLiteral(".zw.aufheizen"), QStringLiteral(".zw.rast"),
                                     QStringLiteral(".kochen.aufheizen"), QStringLiteral(".kochen"), QStringLiteral(".rueckgabe")})
             pruefe(alle.contains(teil), QStringLiteral("Dekoktion-Teilschritt %1 fehlt").arg(teil));
-        pruefe(schritte.size() == vorher + 2 + 7, QStringLiteral("Schrittzahl %1 statt %2").arg(schritte.size()).arg(vorher + 9));
+        pruefe(schritte.size() == vorher + 2 + 7, QStringLiteral("Schrittzahl %1 statt %2 (vorher: %3; nachher: %4)").arg(schritte.size()).arg(vorher + 9).arg(idsVorher.join(QLatin1Char(' ')), alle));
         const QVector<QDateTime> plan = Brauablauf::zeitplan(schritte, &bh, sudId, 0, braustart, braustart);
         bool zubruehWasser = false;
         for (const auto& n : Brauablauf::nebenaufgaben(schritte, plan, &bh, row, e))

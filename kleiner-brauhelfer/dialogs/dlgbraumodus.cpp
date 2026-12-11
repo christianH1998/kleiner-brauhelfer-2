@@ -46,6 +46,8 @@
 #include "dialogs/dlgrestextrakt.h"
 #include "dialogs/dlgvolumen.h"
 #include "dialogs/dlgbrauvorbereitung.h"
+#include "hefeanstellen.h"
+#include <QInputDialog>
 
 extern Brauhelfer* bh;
 extern Settings* gSettings;
@@ -720,6 +722,30 @@ void DlgBraumodus::aufbauenUi()
     }
     mAnlageLeiste->hide();
     v->addWidget(mAnlageLeiste);
+
+    // ext-s21: Anstellen: andere Hefe waehlen, Hefe erst an einem spaeteren Tag zugeben
+    mHefeLeiste = new QWidget(mRahmen);
+    {
+        QHBoxLayout *hl = new QHBoxLayout(mHefeLeiste);
+        hl->setContentsMargins(0, 0, 0, 0);
+        mBtnAndereHefe = new QPushButton(tr("Andere Hefe…"), mHefeLeiste);
+        mBtnAndereHefe->setFont(schrift(12));
+        mBtnAndereHefe->setAutoDefault(false);
+        mBtnAndereHefe->setToolTip(tr("Eine andere Hefe aus den Rohstoffen wählen (gleiche Art zuerst). Gilt auch für das Rezept. "
+                                      "Bei Trockenhefe entfällt der Hefestarter."));
+        connect(mBtnAndereHefe, &QPushButton::clicked, this, &DlgBraumodus::andereHefe);
+        hl->addWidget(mBtnAndereHefe);
+        mBtnHefeSpaeter = new QPushButton(tr("Hefe später zugeben…"), mHefeLeiste);
+        mBtnHefeSpaeter->setFont(schrift(12));
+        mBtnHefeSpaeter->setAutoDefault(false);
+        mBtnHefeSpaeter->setToolTip(tr("Die Hefe erst an einem späteren Tag zugeben. Der Brautag endet ohne Anstellen; "
+                                       "angestellt wird im Reiter Gärverlauf mit „Jetzt anstellen…“."));
+        connect(mBtnHefeSpaeter, &QPushButton::clicked, this, &DlgBraumodus::hefeSpaeter);
+        hl->addWidget(mBtnHefeSpaeter);
+        hl->addStretch(1);
+    }
+    mHefeLeiste->hide();
+    v->addWidget(mHefeLeiste);
 
     // Messkarte (getriggerte Zwischenmessung)
     mKarteFrame = new QFrame(mRahmen);
@@ -2038,6 +2064,7 @@ void DlgBraumodus::anzeigeAktualisieren()
     mLblHinweis->setText(s.hinweis);
     mLblHinweis->setVisible(!s.hinweis.isEmpty());
     anlageLeisteAktualisieren();
+    hefeLeisteAktualisieren();
     mBtnHaupt->setText(s.knopf + (s.abschluss ? QString() : QStringLiteral("  ▶")));
     // Enter loest den Hauptknopf nicht in Countdown-Schritten aus (auch nicht, wenn er den Fokus hat)
     const bool enterErlaubt = s.art != Brauablauf::Art::Countdown;
@@ -2602,6 +2629,55 @@ void DlgBraumodus::anlageGewaehlt(int index)
     mSollSignatur.clear();
     mLetzteNebenSignatur.clear();
     aktivieren(0, QDateTime());
+}
+
+void DlgBraumodus::hefeLeisteAktualisieren()
+{
+    if (!mHefeLeiste)
+        return;
+    const QString id = !mSchritte.isEmpty() && mAktuell < mSchritte.size() ? mSchritte[mAktuell].id : QString();
+    const bool hefe = id == QStringLiteral("a.hefe");
+    const bool spaeter = id == QStringLiteral("a.verduennen") || hefe;
+    mHefeLeiste->setVisible((hefe || spaeter) && !gesperrt());
+    mBtnAndereHefe->setVisible(hefe);
+    mBtnHefeSpaeter->setVisible(spaeter && !HefeAnstellen::zeilen(mSud).isEmpty());
+}
+
+void DlgBraumodus::ablaufNeuAufbauen(const QString &schrittId)
+{
+    // wie anlageGewaehlt, aber im gewuenschten Schritt bleiben
+    mSchritte = Brauablauf::erzeugen(bh, sudRow(), einstellungen());
+    heizleisteAufbauen();
+    mSollSignatur.clear();
+    mLetzteNebenSignatur.clear();
+    int index = 0;
+    for (int i = 0; i < mSchritte.size(); ++i)
+        if (mSchritte[i].id == schrittId)
+            index = i;
+    aktivieren(index, QDateTime());
+}
+
+void DlgBraumodus::andereHefe()
+{
+    if (gesperrt() || !mSud)
+        return;
+    if (HefeAnstellen::hefeWaehlen(this, mSud, HefeAnstellen::zeilen(mSud).isEmpty() ? Brauhelfer::HefeTyp::Unbekannt : HefeAnstellen::art(mSud)))
+        ablaufNeuAufbauen(QStringLiteral("a.hefe"));
+}
+
+void DlgBraumodus::hefeSpaeter()
+{
+    if (gesperrt() || !mSud)
+        return;
+    bool ok = false;
+    const int tage = QInputDialog::getInt(this, tr("Hefe später zugeben"),
+                                          tr("Hefe zugeben nach wie vielen Tagen (nach dem Brautag)?\n"
+                                             "Angestellt wird dann im Reiter Gärverlauf mit „Jetzt anstellen…“."),
+                                          1, 1, 30, 1, &ok);
+    if (!ok)
+        return;
+    HefeAnstellen::setAnstelltag(mSud, tage);
+    ablaufNeuAufbauen(QStringLiteral("ende"));
 }
 
 void DlgBraumodus::anlageBearbeiten()

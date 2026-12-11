@@ -52,6 +52,8 @@ public:
     // zugegebenen Malze (ColMalze, Zeilenumbruch-getrennt); nicht zugeordnete Malze = Einmaischen
     static QStringList malzListe(const QVariant &value);
     static QString malzText(const QStringList &namen);
+    // Anzeigename einer Zeile (ext-s21): leerer Name -> "Rast"
+    static QString anzeigeName(const QVariant &name);
     // Kontaktzeit [min] ab Zeile row (Quellzeile) bis Ende Maischplan: Rasten, Dekoktionsschritte
     // und Aufheizzeiten nach Richtwert Brauhelfer::aufheizrate()
     double kontaktzeit(int row) const;

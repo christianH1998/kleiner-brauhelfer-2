@@ -1644,7 +1644,7 @@
            <property name="verticalSpacing">
             <number>4</number>
            </property>
-           <item row="4" column="3">
+           <item row="6" column="3">
             <widget class="PushButton" name="btnVerduennung">
              <property name="minimumSize">
               <size>
@@ -1666,14 +1666,14 @@
              </property>
             </widget>
            </item>
-           <item row="4" column="2">
+           <item row="6" column="2">
             <widget class="QLabel" name="label_38">
              <property name="text">
               <string notr="true">L</string>
              </property>
             </widget>
            </item>
-           <item row="7" column="2">
+           <item row="9" column="2">
             <widget class="QLabel" name="lblSpeisemengeEinheit">
              <property name="text">
               <string notr="true">L</string>
@@ -1703,21 +1703,21 @@
              </property>
             </widget>
            </item>
-           <item row="5" column="5" colspan="3">
+           <item row="7" column="5" colspan="3">
             <widget class="Line" name="lineWuerzemengeAnstellenTotal2">
              <property name="orientation">
               <enum>Qt::Orientation::Horizontal</enum>
              </property>
             </widget>
            </item>
-           <item row="11" column="5">
+           <item row="13" column="5">
             <widget class="QLabel" name="label_7">
              <property name="text">
               <string>Effektive Ausbeute (Anstellwürze)</string>
              </property>
             </widget>
            </item>
-           <item row="10" column="5">
+           <item row="12" column="5">
             <spacer name="horizontalSpacer_9">
              <property name="orientation">
               <enum>Qt::Orientation::Horizontal</enum>
@@ -1758,7 +1758,7 @@
              </property>
             </widget>
            </item>
-           <item row="9" column="5" colspan="3">
+           <item row="11" column="5" colspan="3">
             <widget class="Line" name="line_8">
              <property name="orientation">
               <enum>Qt::Orientation::Horizontal</enum>
@@ -1807,7 +1807,7 @@
              </property>
             </widget>
            </item>
-           <item row="8" column="1">
+           <item row="10" column="1">
             <widget class="DoubleSpinBoxSud" name="tbWuerzemengeAnstellen">
              <property name="toolTip">
               <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Hier wird die &lt;span style=&quot; font-weight:600;&quot;&gt;Anstellmenge&lt;/span&gt; eingetragen.&lt;/p&gt;&lt;p&gt;Die Anstellmenge ist die Menge Sud, der vergoren wird. Sie ist die Menge ab &lt;span style=&quot; font-weight:600;&quot;&gt;Gärungsbeginn&lt;/span&gt;.&lt;/p&gt;&lt;p&gt;Die Anstellmenge unterscheidet sich bei Entnahme von &lt;span style=&quot; font-weight:600;&quot;&gt;Speise&lt;/span&gt; für die spätere Karbonisierung signifikant von der Würzemenge. Die Speise wird später bei der &lt;span style=&quot; font-weight:600;&quot;&gt;Nachgärung&lt;/span&gt; wieder zugegeben. Dies wird im Tab Abfülldaten erfasst.&lt;/p&gt;&lt;p&gt;&lt;span style=&quot; font-weight:600; color:#fc0107;&quot;&gt;Achtung:&lt;/span&gt; Speise neigt zur Infektion bei der Lagerung. Es besteht erhöhte Gefahr unerwünschter Keime oder Fehlgeschmäcker bei der späteren Gabe ins Jungbier einzutragen. Eine hygienische Aufbewahrung und eine baldige Kühlung schützt vor Enttäuschungen.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
@@ -1829,7 +1829,7 @@
              </property>
             </widget>
            </item>
-           <item row="4" column="1">
+           <item row="6" column="1">
             <widget class="DoubleSpinBoxSud" name="tbVerduennung">
              <property name="toolTip">
               <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Hier wird die &lt;span style=&quot; font-weight:600;&quot;&gt;Wassermenge&lt;/span&gt; für die Verdünnung, um die Zielstammwürze zu erreichen, eingetragen.&lt;/p&gt;&lt;p&gt;&lt;span style=&quot; font-weight:600; color:#fc0107;&quot;&gt;Achtung:&lt;/span&gt; Danach sollte die Stammwürze nochmals gemessen und eingetragen werden.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
@@ -1851,14 +1851,14 @@
              </property>
             </widget>
            </item>
-           <item row="11" column="7">
+           <item row="13" column="7">
             <widget class="QLabel" name="label_6">
              <property name="text">
               <string notr="true">%</string>
              </property>
             </widget>
            </item>
-           <item row="7" column="1">
+           <item row="9" column="1">
             <widget class="DoubleSpinBoxSud" name="tbSpeisemenge">
              <property name="toolTip">
               <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Hier wird die &lt;span style=&quot; font-weight:600;&quot;&gt;abgefüllte Speisemenge&lt;/span&gt; eingetragen.&lt;/p&gt;&lt;p&gt;Speise ist eine Teilmenge der Würze, die nach dem Hopfenkochen zurückbehalten wird. Diese Würze wird nach der Hauptgärung dem weitgehend durchgegorenem Jungbier hinzugegeben. Die Speisegabe leitet die Produktion von Kohlensäure ein. Die Gabe von Speise ist auch als &lt;span style=&quot; font-weight:600;&quot;&gt;Aufspeisen &lt;/span&gt;bekannt.&lt;/p&gt;&lt;p&gt;&lt;span style=&quot; font-weight:600; color:#fc0107;&quot;&gt;Achtung:&lt;/span&gt; Speise neigt zur Infektion bei der Lagerung. Es besteht erhöhte Gefahr unerwünschter Keime oder Fehlgeschmäcker bei der späteren Gabe ins Jungbier einzutragen. Eine hygienische Aufbewahrung und eine baldige Kühlung schützt vor Enttäuschungen.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
@@ -1909,7 +1909,7 @@
              </property>
             </widget>
            </item>
-           <item row="7" column="5" colspan="3">
+           <item row="9" column="5" colspan="3">
             <widget class="QWidget" name="wdgSpeisemengeNoetig" native="true">
              <layout class="QHBoxLayout" name="horizontalLayout_10">
               <property name="spacing">
@@ -2087,7 +2087,7 @@
              </layout>
             </widget>
            </item>
-           <item row="4" column="5" colspan="3">
+           <item row="6" column="5" colspan="3">
             <widget class="QWidget" name="wdgWasserVerschneidung" native="true">
              <layout class="QHBoxLayout" name="horizontalLayout_6">
               <property name="spacing">
@@ -2233,7 +2233,7 @@
              </layout>
             </widget>
            </item>
-           <item row="12" column="6">
+           <item row="14" column="6">
             <widget class="DoubleSpinBoxSud" name="tbAusbeuteRezept">
              <property name="font">
               <font>
@@ -2260,7 +2260,7 @@
              </property>
             </widget>
            </item>
-           <item row="11" column="6">
+           <item row="13" column="6">
             <widget class="DoubleSpinBoxSud" name="tbAusbeuteEffektiv">
              <property name="toolTip">
               <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Die &lt;span style=&quot; font-weight:600;&quot;&gt;effektive Sudhausausbeute&lt;/span&gt; wird aus der gemessenen Stammwürze und Würzemenge beim &lt;span style=&quot; font-weight:600;&quot;&gt;Anstellen&lt;/span&gt; berechnet.&lt;/p&gt;&lt;p&gt;Der Faktor beschreibt die &lt;span style=&quot; font-weight:600;&quot;&gt;Effizienz&lt;/span&gt; der Brauanlage sowie die &lt;span style=&quot; font-weight:600;&quot;&gt;Ausbeute&lt;/span&gt; der verwendeten Rohstoffe.&lt;/p&gt;&lt;p&gt;Im Hobbymaßstab wird ein Faktor von 70% angestrebt, liegt aber tatsächlich oft darunter. Im Profibereich sind 80% Zielgröße.&lt;/p&gt;&lt;p&gt;Dieser Wert bietet Orientierung für die &lt;span style=&quot; font-weight:600;&quot;&gt;Ausbeute der Schüttungsberechnung. &lt;/span&gt;Er wird im Tab Ausrüstung zur Durchschnittsberechnung herangezogen werden.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
@@ -2282,7 +2282,7 @@
              </property>
             </widget>
            </item>
-           <item row="8" column="2">
+           <item row="10" column="2">
             <widget class="QLabel" name="label_48">
              <property name="minimumSize">
               <size>
@@ -2295,7 +2295,7 @@
              </property>
             </widget>
            </item>
-           <item row="12" column="5">
+           <item row="14" column="5">
             <widget class="QLabel" name="label_31">
              <property name="text">
               <string>Aus Rezept</string>
@@ -2305,7 +2305,7 @@
              </property>
             </widget>
            </item>
-           <item row="4" column="0">
+           <item row="6" column="0">
             <widget class="QLabel" name="label_26">
              <property name="text">
               <string>Verschnittwasser</string>
@@ -2319,7 +2319,7 @@
              </property>
             </widget>
            </item>
-           <item row="10" column="0">
+           <item row="12" column="0">
             <spacer name="horizontalSpacer_5">
              <property name="orientation">
               <enum>Qt::Orientation::Horizontal</enum>
@@ -2339,7 +2339,7 @@
              </property>
             </widget>
            </item>
-           <item row="7" column="3">
+           <item row="9" column="3">
             <widget class="PushButton" name="btnSpeisemengeNoetig">
              <property name="minimumSize">
               <size>
@@ -2383,7 +2383,7 @@
              </property>
             </widget>
            </item>
-           <item row="12" column="7">
+           <item row="14" column="7">
             <widget class="QLabel" name="label_32">
              <property name="text">
               <string notr="true">%</string>
@@ -2397,7 +2397,7 @@
              </property>
             </widget>
            </item>
-           <item row="7" column="0">
+           <item row="9" column="0">
             <widget class="QLabel" name="lblSpeisemenge">
              <property name="text">
               <string>Abgefüllte Speisemenge</string>
@@ -2418,14 +2418,14 @@
              </property>
             </widget>
            </item>
-           <item row="6" column="2">
+           <item row="8" column="2">
             <widget class="QLabel" name="lblWuerzemengeAnstellenTotalEinheit">
              <property name="text">
               <string notr="true">L</string>
              </property>
             </widget>
            </item>
-           <item row="9" column="0" colspan="4">
+           <item row="11" column="0" colspan="4">
             <widget class="Line" name="line_12">
              <property name="orientation">
               <enum>Qt::Orientation::Horizontal</enum>
@@ -2454,14 +2454,14 @@
              </property>
             </widget>
            </item>
-           <item row="8" column="0">
+           <item row="10" column="0">
             <widget class="QLabel" name="label_47">
              <property name="text">
               <string>Anstellmenge</string>
              </property>
             </widget>
            </item>
-           <item row="8" column="3">
+           <item row="10" column="3">
             <widget class="PushButton" name="btnWuerzemengeAnstellen">
              <property name="minimumSize">
               <size>
@@ -2483,7 +2483,7 @@
              </property>
             </widget>
            </item>
-           <item row="6" column="3">
+           <item row="8" column="3">
             <widget class="PushButton" name="btnWuerzemengeAnstellenTotal">
              <property name="minimumSize">
               <size>
@@ -2512,7 +2512,7 @@
              </property>
             </widget>
            </item>
-           <item row="6" column="1">
+           <item row="8" column="1">
             <widget class="DoubleSpinBoxSud" name="tbWuerzemengeAnstellenTotal">
              <property name="toolTip">
               <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Hier wird die &lt;span style=&quot; font-weight:600;&quot;&gt;Gesamtwürzemenge&lt;/span&gt; eingetragen.&lt;/p&gt;&lt;p&gt;Der Wert kann sich je nach &lt;span style=&quot; font-weight:600;&quot;&gt;Brauverfahren&lt;/span&gt; von der Würzemenge nach dem Hopfenseihen unterscheiden, etwa wenn ein Hefestarter oder Zusätze wie Honig, Zucker oder Sirup zur Gärung hinzugegeben werden. In allen Fällen ist die Gesamtwürzemenge die maximale Menge des Brautages mitsamt etwaiger Speisemenge. Diese wird im nächsten Schritt, so benötigt, abgezogen. Ein Klick auf das Widget rechts öffnet ein schwebendes Fenster und hilft bei der Berechnung.&lt;/p&gt;&lt;p&gt;Die Gesamtwürzemenge unterscheidet sich bei Entnahme von &lt;span style=&quot; font-weight:600;&quot;&gt;Speise&lt;/span&gt; für die spätere Karbonisierung signifikant von der Anstellmenge. Wird keine Speise entnommen, sind Würzemenge und Anstellmenge identisch.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
@@ -2534,14 +2534,14 @@
              </property>
             </widget>
            </item>
-           <item row="5" column="0" colspan="4">
+           <item row="7" column="0" colspan="4">
             <widget class="Line" name="lineWuerzemengeAnstellenTotal">
              <property name="orientation">
               <enum>Qt::Orientation::Horizontal</enum>
              </property>
             </widget>
            </item>
-           <item row="6" column="0">
+           <item row="8" column="0">
             <widget class="QLabel" name="lblWuerzemengeAnstellenTotal">
              <property name="text">
               <string>Gesamtwürzemenge</string>
@@ -2616,14 +2616,14 @@
              </item>
             </layout>
            </item>
-           <item row="3" column="0">
+           <item row="5" column="0">
             <widget class="QLabel" name="label_39">
              <property name="text">
               <string>Hefestarter</string>
              </property>
             </widget>
            </item>
-           <item row="3" column="1">
+           <item row="5" column="1">
             <widget class="DoubleSpinBoxSud" name="tbMengeHefestarter">
              <property name="toolTip">
               <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-weight:700;&quot;&gt;Menge&lt;/span&gt; des &lt;span style=&quot; font-weight:700;&quot;&gt;Hefestarters&lt;/span&gt;.&lt;/p&gt;&lt;p&gt;&lt;span style=&quot; font-weight:700; color:#ff0000;&quot;&gt;Achtung: &lt;/span&gt;Das ist der gleiche Wert, wie im Reiter Rezept. Eine Änderung hier wirkt sich geringfügig auf die Berechnung der erforderlichen Schüttungsmenge und Hautpusses aus.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
@@ -2645,7 +2645,7 @@
              </property>
             </widget>
            </item>
-           <item row="3" column="2">
+           <item row="5" column="2">
             <widget class="QLabel" name="lblSpeisemengeNoetigEinheit_2">
              <property name="minimumSize">
               <size>
@@ -2658,7 +2658,7 @@
              </property>
             </widget>
            </item>
-           <item row="3" column="5" colspan="3">
+           <item row="5" column="5" colspan="3">
             <widget class="QWidget" name="wdgHefestarter" native="true">
              <layout class="QHBoxLayout" name="horizontalLayout_4">
               <property name="spacing">
@@ -2755,6 +2755,26 @@
               </item>
              </layout>
             </widget>
+           </item>
+           <item row="3" column="0">
+            <widget class="QLabel" name="lblHefe">
+             <property name="text">
+              <string>Hefe</string>
+             </property>
+            </widget>
+           </item>
+           <item row="3" column="1" colspan="7">
+            <widget class="QWidget" name="wdgHefe" native="true"/>
+           </item>
+           <item row="4" column="0">
+            <widget class="QLabel" name="lblAnstelltag">
+             <property name="text">
+              <string>Anstellen</string>
+             </property>
+            </widget>
+           </item>
+           <item row="4" column="1" colspan="7">
+            <widget class="QWidget" name="wdgAnstelltag" native="true"/>
            </item>
           </layout>
          </widget>

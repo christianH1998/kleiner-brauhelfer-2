@@ -21,6 +21,8 @@ public:
     virtual ~DlgRohstoffAuswahl() Q_DECL_OVERRIDE;
     void select(const QString &name);
     QString name() const;
+    // ext-s21: nur Hefen dieses Typs (Trocken/Fluessig) und solche mit unbekanntem Typ zeigen
+    void setHefeTyp(Brauhelfer::HefeTyp typ);
 
 private slots:
     void on_radioButtonAlle_clicked();

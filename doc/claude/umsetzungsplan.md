@@ -189,6 +189,12 @@ Eine gebündelte, idempotente Migration in `database_update.cpp` mit `ALTER TABL
   - **Flaschen je Sud, DB 2015**: Spalte `Sud.Flaschen` („Groesse:Anzahl;…“, `ModelSud::flaschenLesen/Text/Anzeige/Anzahl/Liter`); Reiter Abfüllen Tabelle Größe/Anzahl mit Vorschlag, Rest, Zucker/Speise je Flasche; Standard-Flaschengröße sofort in der INI; Kopieren/Teilen ohne Flaschen; Export 2009.
   - **Etiketten**: Umschalter „Etiketten für alle Flaschen des Suds“ (INI `DlgEtikett/AlleFlaschen/<SudID>`, Vorlage je Größe `DlgEtikett/FlaschenVorlagen/<SudID>`), Motive mit Flaschengröße, `{{Etikett.FlaschenListe}}`, `{{Etikett.Flaschengroesse}}` je Auftrag.
   - **Doku Android**: `doc/android-uebertragung.md` (Bestand, zu portierende Dateien, Lücken).
+- **S21 Bugfix (ext-s21)**: *Anwender 2026-12-10*, Bugliste und Umsetzungsplan in `bugliste-s21.md`. Keine DB-Änderung (DB bleibt 2015). Danach vollständiger Endtest (`endtest-s21.md`, `optimierungsliste.md`).
+  - Bug 1 Neue Rast ohne Namen (Platzhalter „Rast“): *umgesetzt 2026-12-11* (dazu: Listenauswahl über `activated`)
+  - Bug 2 Hefe-Auswahl in Braudaten/Braumodus (Trockenhefe): *umgesetzt 2026-12-11* (`hefeanstellen.*`, Filter in `DlgRohstoffAuswahl`)
+  - Bug 3 Anstellen an einem späteren Tag („Jetzt anstellen“): *umgesetzt 2026-12-11* (`DlgAnstellen`, `ModelSud::gaerbeginn/anstellenOffen`, Messwert 9/9)
+  - Bug 4 Zucker reagiert auf den Restextrakt des Jungbiers: *umgesetzt 2026-12-11* (`ModelSud::sreEnde`)
+  - Bug 5 Abfüllart springt (Mausrad/Tastatur): *umgesetzt 2026-12-11* (`ComboBox::setNurAuswahlliste`)
 - **Zurückgestellt**: Malzpotential, Zuckerarten-Liste.
 
 ## Kritische Dateien

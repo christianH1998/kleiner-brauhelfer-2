@@ -26,6 +26,7 @@
 #include "dialogs/dlgwasserprofile.h"
 #include "widgets/widgetdecorator.h"
 #include "commands/undostack.h"
+#include "hefeanstellen.h"
 
 extern Settings* gSettings;
 
@@ -67,6 +68,10 @@ void TabRezept::setup(SudObject *sud)
     mTooltipMenge = ui->tbMenge->toolTip();
     mTooltipNachiso = ui->tbNachisomerisierungszeit->toolTip();
     // Berechnungsmodus (ext-s10)
+    // ext-s21: Modus-Auswahlen mit grosser Wirkung nur ueber die aufgeklappte Liste
+    for (ComboBox* cb : {ui->cbBerechnungsmodus, ui->cbBerechnungsartWasser, ui->cbBerechnungsartMalz,
+                         ui->cbBerechnungsartHopfen, ui->cbNachisoModell, ui->cbWasserPreset})
+        cb->setNurAuswahlliste(true);
     ui->cbBerechnungsmodus->setItemData(0, tr("Menge, Stammwürze und Bittere vorgeben, Malz- und Hopfenmengen und Wasser werden berechnet (bisheriges Verhalten)."), Qt::ToolTipRole);
     ui->cbBerechnungsmodus->setItemData(1, tr("kg je Malz, g je Hopfengabe sowie Haupt- und Nachgussfaktor eingeben. Würzemenge, Stammwürze und Bittere werden berechnet. Eingabe einer Menge skaliert das Rezept."), Qt::ToolTipRole);
     // Erklaerung je Eintrag (Index = Brauhelfer::BerechnungsartMalz) (ext-s09)
@@ -1038,7 +1043,7 @@ void TabRezept::on_btnNeueRast_clicked()
     {
         values = {{ModelMaischplan::ColSudID, mSud->id()},
                   {ModelMaischplan::ColTyp, static_cast<int>(Brauhelfer::RastTyp::Aufheizen)},
-                  {ModelMaischplan::ColName, tr("Aufheizen")}};
+                  {ModelMaischplan::ColName, QStringLiteral("")}}; // ext-s21: Name leer, Platzhalter "Rast"
     }
     mSud->modelMaischplan()->append(values);
     ui->scrollAreaRasten->verticalScrollBar()->setValue(ui->scrollAreaRasten->verticalScrollBar()->maximum());
@@ -1582,38 +1587,7 @@ void TabRezept::on_btnNeueHefeGabe_clicked()
 
 void TabRezept::vergaerungsgradUebernehmen(const QString& hefe)
 {
-    // ext-s14b: in eigenen Suden ermittelter Vergaerungsgrad hat Vorrang vor der Herstellerangabe
-    const double eigen = mSud->bh()->modelHefe()->getValueFromSameRow(ModelHefe::ColName, hefe, ModelHefe::ColVergaerungsgradEigen).toDouble();
-    if (eigen > 0.0)
-    {
-        const int evg = qRound(eigen);
-        if (QMessageBox::question(this, tr("Vergärungsgrad übernehmen?"),
-                                  tr("Soll der in eigenen Suden ermittelte Vergärungsgrad der Hefe (%1%) übernommen werden?").arg(evg),
-                                  QMessageBox::Yes | QMessageBox::No) == QMessageBox::Yes)
-            gUndoStack->push(new SetModelDataCommand(mSud->bh()->modelSud(), mSud->row(), ModelSud::ColVergaerungsgrad, evg));
-        return;
-    }
-    QString str = mSud->bh()->modelHefe()->getValueFromSameRow(ModelHefe::ColName, hefe, ModelHefe::ColEVG).toString();
-    static QRegularExpression regxExp(QStringLiteral("[-+]?[0-9]*[.,]?[0-9]+"));
-    QRegularExpressionMatchIterator i = regxExp.globalMatch(str);
-    double mean = 0;
-    int N = 0;
-    while (i.hasNext())
-    {
-        QRegularExpressionMatch match = i.next();
-        double val = match.captured().replace(',', '.').toDouble();
-        mean += val;
-        N++;
-    }
-    if (N > 0 && mean > 0)
-    {
-        mean /= N;
-        int evg = qRound(mean);
-        if (QMessageBox::question(this, tr("Vergärungsgrad übernehmen?"),
-                                  tr("Soll der Vergärungsgrad der Hefe (%1%) übernommen werden?").arg(evg),
-                                  QMessageBox::Yes | QMessageBox::No) == QMessageBox::Yes)
-            gUndoStack->push(new SetModelDataCommand(mSud->bh()->modelSud(), mSud->row(), ModelSud::ColVergaerungsgrad, evg));
-    }
+    HefeAnstellen::vergaerungsgradUebernehmen(this, mSud, hefe); // ext-s21: gemeinsamer Helfer
 }
 
 void TabRezept::on_btnHefeGabenUebernehmen_clicked()

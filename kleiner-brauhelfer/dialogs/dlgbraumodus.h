@@ -68,6 +68,11 @@ private slots:
     // ext-s20: Schritt 1 "Brauanlage und Einstellungen"
     void anlageLeisteAktualisieren();
     void anlageGewaehlt(int index);
+    // ext-s21: Hefe am Brautag wechseln bzw. erst spaeter zugeben
+    void hefeLeisteAktualisieren();
+    void andereHefe();
+    void hefeSpaeter();
+    void ablaufNeuAufbauen(const QString &schrittId);
     void anlageBearbeiten();
     // Heizquellen-Schalter (ext-s18c)
     void heizUmschalten();
@@ -176,6 +181,9 @@ private:
     QLabel *mLblBrautag;
     QToolButton *mBtnEinstellungen;
     QWidget *mAnlageLeiste = nullptr;
+    QWidget *mHefeLeiste = nullptr;
+    QPushButton *mBtnAndereHefe = nullptr;
+    QPushButton *mBtnHefeSpaeter = nullptr;
     QComboBox *mCbAnlage = nullptr;
     bool mAnlageAufbau = false;
     // Heizquellen-Schalter (ext-s18c): ein Knopf je Stueck einer eingeplanten Heizquelle

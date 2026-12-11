@@ -290,7 +290,7 @@ void TemplateTags::erstelleTagListe(QVariantMap &ctx, int sudRow)
         {
             int temp;
             QVariantMap map;
-            map[QStringLiteral("Name")] = model->data(row, ModelMaischplan::ColName).toString();
+            map[QStringLiteral("Name")] = ModelMaischplan::anzeigeName(model->data(row, ModelMaischplan::ColName));
             map[QStringLiteral("Temp")] = QString::number(model->data(row, ModelMaischplan::ColTempRast).toInt());
             map[QStringLiteral("Dauer")] = QString::number(model->data(row, ModelMaischplan::ColDauerRast).toInt());
             switch (static_cast<Brauhelfer::RastTyp>(model->data(row, ModelMaischplan::ColTyp).toInt()))

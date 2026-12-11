@@ -5,6 +5,10 @@
 #include "settings.h"
 
 class SudObject;
+class ComboBox;
+class PushButton;
+class SpinBox;
+class QLabel;
 
 namespace Ui {
 class TabBraudaten;
@@ -58,12 +62,25 @@ private slots:
 private:
     void showEvent(QShowEvent *event) Q_DECL_OVERRIDE;
     void changeEvent(QEvent *event) Q_DECL_OVERRIDE;
+    // ext-s21: Hefe zum Anstellen und Anstelltag (dieselben Daten wie die Hefegaben im Rezept)
+    void setupHefe();
+    void updateHefe();
+    void hefeArtGewaehlt(int index);
 
 private:
     Ui::TabBraudaten *ui;
     SudObject *mSud;
     QByteArray mDefaultSplitterState;
     QByteArray mDefaultSplitterChartsState;
+    ComboBox *mCbHefeArt = nullptr;
+    PushButton *mBtnHefe = nullptr;
+    SpinBox *mTbHefeAnzahl = nullptr;
+    QLabel *mLblHefeEmpfohlen = nullptr;
+    QLabel *mLblHefeWeitere = nullptr;
+    ComboBox *mCbAnstellen = nullptr;
+    SpinBox *mTbAnstelltag = nullptr;
+    QLabel *mLblAnstelltagEinheit = nullptr;
+    QLabel *mLblAnstelldatum = nullptr;
 };
 
 #endif // TABBRAUDATEN_H

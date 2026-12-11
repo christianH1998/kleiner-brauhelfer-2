@@ -38,6 +38,12 @@ public:
     int import(int row);
     void defaultValues(QMap<int, QVariant> &values) const Q_DECL_OVERRIDE;
 
+    // ext-s21: Anstell-Hefen = Hefegaben des Suds mit dem kleinsten ZugabeNach (Tage nach dem
+    // Brautag); spaetere Hefegaben sind Nachgaben. Zeilen dieses Modells, leer ohne Hefegabe.
+    QList<int> anstellZeilen(const QVariant &sudId) const;
+    // geplanter Anstelltag (Tage nach dem Brautag), 0 ohne Hefegabe
+    int anstelltag(const QVariant &sudId) const;
+
 private slots:
 
     void onSudDataChanged(const QModelIndex &index);

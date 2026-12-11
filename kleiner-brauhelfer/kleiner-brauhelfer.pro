@@ -41,6 +41,8 @@ SOURCES += \
     plausibel.cpp \
     tababfuellen.cpp \
     tabbraudaten.cpp \
+    hefeanstellen.cpp \
+    dialogs/dlganstellen.cpp \
     tabgaerverlauf1.cpp \
     tabgaerverlauf2.cpp \
     tabrezept.cpp \
@@ -159,6 +161,8 @@ HEADERS += \
     plausibel.h \
     tababfuellen.h \
     tabbraudaten.h \
+    hefeanstellen.h \
+    dialogs/dlganstellen.h \
     tabgaerverlauf1.h \
     tabgaerverlauf2.h \
     tabrezept.h \

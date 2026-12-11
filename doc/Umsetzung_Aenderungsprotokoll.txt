@@ -1520,3 +1520,78 @@ Release v2.6.5-ext.1 (2026-12-06): Erste eigene Windows-Version des Forks.
 - Update-Prüfung ("Nach Updates suchen") fragt jetzt die Releases des Forks ab statt des
   Originals (das Original öffnet die Datenbanken ab Version 2010 nicht).
 Bedienung: ZIP vom Release herunterladen, entpacken, kleiner-brauhelfer-2.exe starten.
+
+S21 Fehlerbehebungen (ext-s21, 2026-12-11)
+==========================================
+Keine Datenbankänderung (Version bleibt 2015). Bugliste und Plan: doc/claude/bugliste-s21.md.
+
+Bug 1 – Neue Rast ohne Namen (Reiter Rezept, Maischplan):
+  - "Neue Rast" legt ab der 2. Zeile eine Rast vom Typ "Aufheizen" mit leerem Namen an (bisher
+    hieß sie "Aufheizen"). Im leeren Feld steht grau "Rast". Rast aus der Liste wählen (auch
+    der erste Eintrag "Gummirast" setzt jetzt Temperatur und Dauer) oder Namen eintippen.
+  - Typwechsel einer Zeile auf "Aufheizen" leert den Namen ebenfalls (bisher "Gummirast").
+  - Temperatur und Dauer werden bei jeder Auswahl aus der Liste übernommen, auch wenn derselbe
+    Eintrag noch einmal gewählt wird.
+  - Wo der Name ausgegeben wird (Brauprotokoll, Spickzettel/Ausdrucke, BeerXML-Export), steht
+    bei leerem Namen "Rast". Die Datenbank-Bereinigung meldet Rasten ohne Namen nicht mehr.
+
+Bug 2 – Hefe in den Braudaten und im Braumodus wählen:
+  - Reiter Braudaten, Gruppe "Anstellen": neue Zeile "Hefe" mit Art (Trockenhefe/Flüssighefe),
+    Knopf mit dem Hefenamen (Auswahl aus den Rohstoffen, gefiltert nach Art) und Anzahl
+    ("empfohlen n" daneben). Es sind dieselben Daten wie die Hefegaben im Reiter Rezept.
+  - Die Art ergibt sich aus der gewählten Hefe. Wechsel der Art öffnet die Auswahl der Hefen
+    dieser Art; bei Abbruch springt die Art zurück.
+  - Trockenhefe: Hefestarter-Felder ausgeblendet, Startermenge auf 0 (ein Strg+Z stellt Hefe und
+    Starter zusammen wieder her). Danach wie im Rezept die Frage nach dem Vergärungsgrad (eigener
+    Rückgängig-Schritt). Steht bei Trockenhefe noch eine Startermenge im Sud (Bestandsdaten),
+    bleiben die Felder sichtbar, weil die Menge in die Gesamtwürzemenge eingeht.
+  - Mehrere Anstell-Hefen: die Zeile bearbeitet die erste, Hinweis "weitere Hefen im Reiter
+    Rezept". Gesperrt, sobald der Sud gebraut ist.
+  - Braumodus, Schritt "Hefe zugeben": Knopf "Andere Hefe…". Anweisung, Nebenaufgabe "Trocken-
+    hefe rehydrieren"/"Hefe temperieren" und Abwiegeliste folgen sofort, der Schritt bleibt.
+
+Bug 3 – Anstellen an einem späteren Tag:
+  - Braudaten: "Anstellen: am Brautag / später" mit "n Tage nach dem Brautag" (setzt "Zugabe
+    nach" der Anstell-Hefen) und dem Datum.
+  - Braumodus: Knopf "Hefe später zugeben…" in den Schritten "Verdünnen" und "Hefe zugeben".
+    Bei späterem Anstellen entfallen "Verdünnen", "Anstellwürze messen", "Hefe zugeben" und die
+    Nebenaufgabe zur Hefe; der Endschritt nennt den Tag. "Sud gebraut" legt dann noch keine
+    Gärverlauf-Einträge an, die Hefe wird nicht abgezogen.
+  - Reiter Gärverlauf: Hinweis "Hefe noch nicht angestellt" mit Knopf "Jetzt anstellen…":
+    Zeitpunkt (mit Uhrzeit), Würzemenge, Stammwürze (Plausibilitätsprüfung, Verdünnungshinweis).
+    Schreibt die Messwerte ins Brauprotokoll, markiert die Hefe als zugegeben, legt die ersten
+    Einträge in Schnellgärprobe und Hauptgärung an und bietet den Lagerabzug an.
+  - Die Gärung zählt ab dem Anstellzeitpunkt: erster Gärverlauf-Eintrag und Dauer der Haupt-
+    gärung. Das Braudatum bleibt der Brautag. Auch beim Anstellen am Brautag wird der
+    Anstellzeitpunkt (Quittung "Hefe zugeben") gespeichert und für den ersten Eintrag genutzt.
+  - Spätere Gaben (Stopfhopfen, Zutaten, Nachgabe-Hefe) zählen weiter ab dem Braudatum.
+  - Der Reiter Hauptgärung frischt sich beim Öffnen auf. Nach "Sud gebraut" (z. B. im Braumodus)
+    erscheinen Hinweis und Bearbeitungsknöpfe jetzt sofort (bisher erst nach erneutem Laden).
+  - "Jetzt anstellen…" noch am Brautag: Die Hefe gilt dann als am Brautag angestellt.
+
+Bug 4 – Zucker reagiert auf den Restextrakt des Jungbiers (Reiter Abfüllen):
+  - Ohne Schnellgärprobe wird die Endvergärung jetzt aus dem Vergärungsgrad geschätzt. Ein
+    höherer Restextrakt im Jungbier ergibt weniger Zucker bzw. weniger Speise (vorher wirkungs-
+    los). Gilt für Zucker gesamt, je Flasche (ohne festen Wert), Speise und den Alkohol.
+  - Oranger Hinweis "Endvergärung aus dem Vergärungsgrad geschätzt (x °P). Für eine genaue
+    Zuckermenge eine Schnellgärprobe messen."
+  - Bestandsdaten: Gebraute Sude ohne Schnellgärprobe, deren Jungbier über der erwarteten
+    Endvergärung liegt, zeigen weniger Zucker; abgefüllte Sude behalten ihren Alkohol.
+
+Bug 5 – Abfüllart springt nicht mehr um:
+  - Ursache: Die Auswahl behielt nach dem Anklicken den Fokus. Mausrad (beim Scrollen der Seite)
+    und Tasten (Pfeile, Buchstaben, Ziffern) wählten dann eine andere Abfüllart.
+  - Jetzt ändert sich die Abfüllart nur über die aufgeklappte Liste. Das Mausrad scrollt die
+    Seite, Leertaste/Enter/F4/Alt+Pfeil öffnen die Liste. Ebenso für die Modus-Auswahlen im
+    Rezept (Berechnungsmodus, Wasser-, Malz-, Hopfen-Berechnung, Nachisomerisierung, Wasser-
+    Voreinstellung).
+
+Hinweise S21:
+  - Neu angelegte Hefegaben und Gärverlauf-Einträge (Hefe wählen ohne vorhandene Hefegabe,
+    "Jetzt anstellen…") lassen sich wie bisher beim Anlegen von Zeilen nicht mit Strg+Z
+    zurücknehmen; "Verwerfen" nimmt sie zurück.
+  - Übersetzungen (translations/kbh_*.ts) sind für die neuen Texte noch nicht ergänzt.
+  - Tests: Regression gegen den Stand vor S21 (3 erwartete Abweichungen: Sud 6 ohne
+    Schnellgärprobe, Zucker/Alkohol), alle Rundlauftests inkl. neuer Fälle (Abfüllart 3a,
+    Braumodus "Anstelltag 1"), Umkehrtest, Export 2009 + Original-Programm, App-Test per UI-
+    Automation auf einer Kopie der Testdatenbank (doc/claude/endtest-s21.md).

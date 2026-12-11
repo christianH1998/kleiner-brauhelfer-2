@@ -3,6 +3,7 @@
 #include "proxymodel.h"
 #include "brauhelfer.h"
 #include <math.h>
+#include <algorithm>
 #include <qmath.h>
 #include "biercalc.h"
 #include <QLocale>
@@ -353,8 +354,9 @@ QVariant ModelSud::dataExt(const QModelIndex &idx) const
     }
     case ColDauerHauptgaerung:
     {
-        // Tage von Braudatum bis Abfuelldatum (0 = nicht bekannt) (ext-s05)
-        QDateTime braudatum = data(idx.row(), ColBraudatum).toDateTime();
+        // Tage von Braudatum bis Abfuelldatum (0 = nicht bekannt) (ext-s05);
+        // ext-s21: ab Gaerbeginn (Anstellzeitpunkt bzw. Braudatum + Anstelltag)
+        QDateTime braudatum = gaerbeginn(idx.row());
         QDateTime abfuelldatum = data(idx.row(), ColAbfuelldatum).toDateTime();
         if (!braudatum.isValid() || !abfuelldatum.isValid())
             return 0;
@@ -553,7 +555,7 @@ QVariant ModelSud::dataExt(const QModelIndex &idx) const
         double sw = data(idx.row(), ColSWIst).toDouble();
         double sreJungbier = data(idx.row(), ColSWJungbier).toDouble();
         double T = data(idx.row(), ColTemperaturKarbonisierung).toDouble();
-        double sreSchnellgaerprobe = data(idx.row(), ColSREIst).toDouble();
+        double sreSchnellgaerprobe = sreEnde(idx.row()); // ext-s21: ohne Probe geschaetzt
         double jungbiermenge = data(idx.row(), ColJungbiermengeAbfuellen).toDouble();
         return BierCalc::speise(co2Soll, sw, sreSchnellgaerprobe, sreJungbier, T) * jungbiermenge * 1000;
     }
@@ -576,7 +578,7 @@ QVariant ModelSud::dataExt(const QModelIndex &idx) const
         double sw = data(idx.row(), ColSWIst).toDouble();
         double sreJungbier = data(idx.row(), ColSWJungbier).toDouble();
         double T = data(idx.row(), ColTemperaturKarbonisierung).toDouble();
-        double sreSchnellgaerprobe = data(idx.row(), ColSREIst).toDouble();
+        double sreSchnellgaerprobe = sreEnde(idx.row()); // ext-s21: ohne Probe geschaetzt
         double zucker = BierCalc::zucker(co2Soll, sw, sreSchnellgaerprobe, sreJungbier, T);
         if (!std::isfinite(zucker) || zucker < 0.0)
             zucker = 0.0;
@@ -611,7 +613,7 @@ QVariant ModelSud::dataExt(const QModelIndex &idx) const
         {
             // Zucker fuer das CO2, das der verbleibende Restextrakt nicht mehr liefert. Ende der
             // Gaerung = Schnellgaerprobe, sonst Schaetzung aus dem Vergaerungsgrad; Temperatur Jungbier.
-            double sreEnde = data(idx.row(), ColSchnellgaerprobeAktiv).toBool() ? data(idx.row(), ColSWSchnellgaerprobe).toDouble() : data(idx.row(), ColSREErwartet).toDouble();
+            double sreEnde = this->sreEnde(idx.row());
             const double co2 = data(idx.row(), ColCO2).toDouble();
             const double sw = data(idx.row(), ColSWIst).toDouble();
             const double sre = data(idx.row(), ColSWJungbier).toDouble();
@@ -640,7 +642,7 @@ QVariant ModelSud::dataExt(const QModelIndex &idx) const
         double sw = data(idx.row(), ColSWIst).toDouble();
         double sreJungbier = data(idx.row(), ColSWJungbier).toDouble();
         double T = data(idx.row(), ColTemperaturKarbonisierung).toDouble();
-        double sreSchnellgaerprobe = data(idx.row(), ColSREIst).toDouble();
+        double sreSchnellgaerprobe = sreEnde(idx.row()); // ext-s21: ohne Probe geschaetzt
         double jungbiermenge = data(idx.row(), ColJungbiermengeAbfuellen).toDouble();
         double zucker = BierCalc::zucker(co2Soll, sw, sreSchnellgaerprobe, sreJungbier, T) * jungbiermenge;
         double speiseNoetig = data(idx.row(), ColSpeiseNoetig).toDouble() / 1000;
@@ -1217,8 +1219,9 @@ void ModelSud::update(int row, int colChanged)
     }
     if (status <= Brauhelfer::SudStatus::Gebraut)
     {
-        // erg_Alkohol
-        double sre = data(row, ColSREIst).toDouble();
+        // erg_Alkohol; ext-s21: Endvergaerung ohne Schnellgaerprobe aus dem Vergaerungsgrad geschaetzt
+        // (Zwangskarbonisierung: Jungbier wie gemessen, kein Zuwachs)
+        double sre = sreEnde(row);
         double sw = data(row, ColSWIst).toDouble();
         double menge = data(row, ColJungbiermengeAbfuellen).toDouble();
         double verschneidung = 0.0;
@@ -1243,8 +1246,8 @@ void ModelSud::update(int row, int colChanged)
                 verschneidung = data(row, ColVerschneidungAbfuellen).toDouble();
             // Rechtzeitig schlauchen: Restextrakt vergaert in Flasche/Fass. Fertiges Bier = Rezept
             // (erwarteter Vergaerungsgrad), bis eine Schnellgaerprobe gemessen ist.
-            if ((art == Brauhelfer::Abfuellart::Spunden || art == Brauhelfer::Abfuellart::SpundenZucker) && !data(row, ColSchnellgaerprobeAktiv).toBool())
-                sre = data(row, ColSREErwartet).toDouble();
+            if (art == Brauhelfer::Abfuellart::Zwangskarbonisierung)
+                sre = data(row, ColSREIst).toDouble();
         }
         setData(row, Colerg_Alkohol, BierCalc::alkohol(sw, sre, alcZucker) / (1 + verschneidung/menge));
 
@@ -1860,6 +1863,49 @@ bool ModelSud::setzeMesswert(int row, int schritt, int groesse, const QVariant &
             setData(row, sudCol, istVorbelegung(row, sudCol));
     }
     return warGemessen;
+}
+
+double ModelSud::sreEnde(int row) const
+{
+    if (data(row, ColSchnellgaerprobeAktiv).toBool())
+        return data(row, ColSWSchnellgaerprobe).toDouble();
+    return std::min(data(row, ColSREErwartet).toDouble(), data(row, ColSWJungbier).toDouble());
+}
+
+QDateTime ModelSud::anstellzeitpunkt(int row) const
+{
+    const QVariant v = bh->modelMesswerte()->wert(data(row, ColID), ModelMesswerte::SchrittAnstellen, ModelMesswerte::GroesseBeginn);
+    return v.isValid() ? ModelMesswerte::wertZeit(v) : QDateTime();
+}
+
+QDateTime ModelSud::gaerbeginn(int row) const
+{
+    const QDateTime t = anstellzeitpunkt(row);
+    if (t.isValid())
+        return t;
+    const QDateTime braudatum = data(row, ColBraudatum).toDateTime();
+    if (!braudatum.isValid())
+        return braudatum;
+    return braudatum.addDays(bh->modelHefegaben()->anstelltag(data(row, ColID)));
+}
+
+bool ModelSud::anstellenOffen(int row) const
+{
+    const QVariant sudId = data(row, ColID);
+    ModelHefegaben *mh = bh->modelHefegaben();
+    if (mh->anstelltag(sudId) <= 0 || anstellzeitpunkt(row).isValid())
+        return false;
+    for (int r : mh->anstellZeilen(sudId))
+    {
+        if (!mh->data(r, ModelHefegaben::ColZugegeben).toBool())
+            return true;
+    }
+    return false;
+}
+
+bool ModelSud::sreEndeGeschaetzt(int row) const
+{
+    return !data(row, ColSchnellgaerprobeAktiv).toBool();
 }
 
 QList<ModelSud::Flasche> ModelSud::flaschenLesen(const QString &text)

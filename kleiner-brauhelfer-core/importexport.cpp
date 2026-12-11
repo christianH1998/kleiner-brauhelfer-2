@@ -2119,7 +2119,7 @@ QByteArray ImportExport::exportBeerXml(Brauhelfer* bh, int sudRow, bool compact)
         Anteil.appendChild(element);
 
         element = doc.createElement(QStringLiteral("NAME"));
-        text = doc.createTextNode(model.data(row, ModelMaischplan::ColName).toString().toHtmlEscaped());
+        text = doc.createTextNode(ModelMaischplan::anzeigeName(model.data(row, ModelMaischplan::ColName)).toHtmlEscaped());
         element.appendChild(text);
         Anteil.appendChild(element);
 

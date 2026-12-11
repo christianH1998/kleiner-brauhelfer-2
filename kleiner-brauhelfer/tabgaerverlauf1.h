@@ -6,6 +6,8 @@
 #include "settings.h"
 
 class SudObject;
+class QLabel;
+class QPushButton;
 class DlgRestextrakt;
 
 namespace Ui {
@@ -64,6 +66,11 @@ private:
     QByteArray mDefaultSplitterState;
     QByteArray mDefaultSplitterStateSchnellgaerung;
     QByteArray mDefaultSplitterStateHauptgaerung;
+    // ext-s21: Hefe noch nicht angestellt => Hinweis mit "Jetzt anstellen..."
+    QWidget *mWdgAnstellen = nullptr;
+    QLabel *mLblAnstellen = nullptr;
+    QPushButton *mBtnAnstellen = nullptr;
+    void updateAnstellen();
 };
 
 #endif // TABGAERVERLAUF1_H

@@ -76,6 +76,7 @@ private:
     QByteArray mDefaultSplitterChartsState;
     QTableWidget *mTblFlaschen = nullptr;
     QLabel *mLblFlaschenRest = nullptr;
+    QLabel *mLblEndvergaerung = nullptr; // ext-s21
     QPushButton *mBtnFlascheNeu = nullptr;
     QPushButton *mBtnFlascheWeg = nullptr;
     QPushButton *mBtnFlaschenVorschlag = nullptr;

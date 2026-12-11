@@ -304,6 +304,12 @@ QStringList ModelMaischplan::malzListe(const QVariant &value)
     return namen;
 }
 
+QString ModelMaischplan::anzeigeName(const QVariant &name)
+{
+    const QString s = name.toString().trimmed();
+    return s.isEmpty() ? tr("Rast") : name.toString();
+}
+
 QString ModelMaischplan::malzText(const QStringList &namen)
 {
     return namen.join(QLatin1Char('\n'));

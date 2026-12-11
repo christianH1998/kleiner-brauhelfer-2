@@ -4,6 +4,8 @@
 #include "proxymodelsud.h"
 #include <QDateTime>
 #include <cmath>
+#include <limits>
+#include <algorithm>
 
 ModelHefegaben::ModelHefegaben(Brauhelfer* bh, const QSqlDatabase &db) :
     SqlTableModel(bh, db),
@@ -91,6 +93,32 @@ void ModelHefegaben::update(const QVariant &name, int col, const QVariant &value
                 setData(j, col, value);
         }
     }
+}
+
+QList<int> ModelHefegaben::anstellZeilen(const QVariant &sudId) const
+{
+    QList<int> zeilen;
+    int minTag = std::numeric_limits<int>::max();
+    for (int row = 0; row < rowCount(); ++row)
+    {
+        if (data(row, ColSudID) != sudId || data(row, ColDeleted).toBool())
+            continue;
+        const int tag = data(row, ColZugabeNach).toInt();
+        if (tag < minTag)
+        {
+            minTag = tag;
+            zeilen.clear();
+        }
+        if (tag == minTag)
+            zeilen.append(row);
+    }
+    return zeilen;
+}
+
+int ModelHefegaben::anstelltag(const QVariant &sudId) const
+{
+    const QList<int> zeilen = anstellZeilen(sudId);
+    return zeilen.isEmpty() ? 0 : std::max(0, data(zeilen.first(), ColZugabeNach).toInt());
 }
 
 int ModelHefegaben::import(int row)

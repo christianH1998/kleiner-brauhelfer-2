@@ -74,6 +74,11 @@ void TabAbfuellen::setup(SudObject *sud)
                                                  fest ? QVariant(qRound(zuckerProLiterVorschlag() * 10) / 10.0) : QVariant()));
     });
     // Abfuellart (ext-s13): Index = Brauhelfer::Abfuellart - 1
+    ui->cbAbfuellart->setNurAuswahlliste(true); // ext-s21: kein Umspringen per Mausrad/Tastatur
+    // ext-s21: Hinweis, wenn die Endvergaerung ohne Schnellgaerprobe geschaetzt wird
+    mLblEndvergaerung = new QLabel(ui->groupKarbonisierung);
+    mLblEndvergaerung->setWordWrap(true);
+    ui->gridLayout_4->addWidget(mLblEndvergaerung, ui->gridLayout_4->rowCount(), 0, 1, -1);
     ui->cbAbfuellart->setItemData(0, tr("Zuckerlösung in den ganzen Sud (Bottich oder Fass). Benötigter Zucker aus Ziel-CO₂, Restextrakt und Temperatur. Das Wasser der Zuckerlösung verdünnt das Bier."), Qt::ToolTipRole);
     ui->cbAbfuellart->setItemData(1, tr("Fester Zuckerwert je Liter (z. B. je Flasche abgewogen), vorbelegt aus dem Rechner. Ergibt g je Flasche. Keine Verdünnung."), Qt::ToolTipRole);
     ui->cbAbfuellart->setItemData(2, tr("Speise (zurückbehaltene Würze) wird zugegeben. Reicht sie nicht, wird der Rest mit Zucker ergänzt."), Qt::ToolTipRole);
@@ -407,6 +412,21 @@ void TabAbfuellen::updateValues()
     ui->tbZucker033->setValue(zuckerProLiter * 0.33);
     const bool hasZucker = ui->tbZuckerGesamt->value() > 0.0 || artZuckerFlasche || artSpundenZucker;
     const bool zuckerLoesung = hasZucker && !artZuckerFlasche && !artSpundenZucker;
+    {
+        // ext-s21: ohne Schnellgaerprobe Endvergaerung aus dem Vergaerungsgrad geschaetzt
+        // (beim Spunden steht der Hinweis schon beim Schlauchzeitpunkt)
+        const bool geschaetzt = mSud->bh()->modelSud()->sreEndeGeschaetzt(mSud->row()) && !artSpunden && !artZwang;
+        mLblEndvergaerung->setVisible(geschaetzt);
+        if (geschaetzt)
+        {
+            const double sreEnde = mSud->bh()->modelSud()->sreEnde(mSud->row());
+            mLblEndvergaerung->setText(tr("Endvergärung aus dem Vergärungsgrad geschätzt (%1 °P). Für eine genaue Zuckermenge eine Schnellgärprobe messen.")
+                                       .arg(QLocale().toString(sreEnde, 'f', 1)));
+            QPalette pal = palette();
+            pal.setColor(QPalette::WindowText, gSettings->theme() == Qt::ColorScheme::Dark ? QColor(245, 158, 11) : QColor(204, 102, 0));
+            mLblEndvergaerung->setPalette(pal);
+        }
+    }
     ui->groupKarbonisierung->setTitle(artSpundenZucker ? (zuckerProLiter > 0.0 ? tr("Zuckerausgleich beim Spunden") : tr("Zuckerausgleich beim Spunden: kein Zucker nötig")) : tr("Karbonisierung"));
     ui->lblZuckerGesamt->setText(artZuckerFlasche ? tr("Zucker gesamt") : artSpundenZucker ? tr("Zucker zum Ausgleich") : tr("Zusätzlich benötigter Zucker"));
     for (QWidget* wdg : {static_cast<QWidget*>(ui->tbZuckerGesamt), static_cast<QWidget*>(ui->lblZuckerGesamt), static_cast<QWidget*>(ui->lblZuckerGesamtEinheit),

@@ -14,6 +14,33 @@
 extern Brauhelfer* bh;
 extern Settings* gSettings;
 
+namespace
+{
+// ext-s21: Rohstoff-Proxy mit optionalem Hefe-Typfilter (ColTypTrFl); ohne Filter wie bisher
+class ProxyModelRohstoffAuswahl : public ProxyModelRohstoff
+{
+public:
+    using ProxyModelRohstoff::ProxyModelRohstoff;
+    void setHefeTyp(int typ)
+    {
+        mHefeTyp = typ;
+        invalidateRowsFilter();
+    }
+protected:
+    bool filterAcceptsRow(int source_row, const QModelIndex &source_parent) const Q_DECL_OVERRIDE
+    {
+        if (!ProxyModelRohstoff::filterAcceptsRow(source_row, source_parent))
+            return false;
+        if (mHefeTyp < 0)
+            return true;
+        const int typ = sourceModel()->data(sourceModel()->index(source_row, ModelHefe::ColTypTrFl, source_parent)).toInt();
+        return typ == mHefeTyp || typ == static_cast<int>(Brauhelfer::HefeTyp::Unbekannt);
+    }
+private:
+    int mHefeTyp = -1;
+};
+}
+
 void DlgRohstoffAuswahl::restoreView()
 {
     gSettings->beginGroup(staticMetaObject.className());
@@ -35,7 +62,7 @@ DlgRohstoffAuswahl::DlgRohstoffAuswahl(Brauhelfer::RohstoffTyp rohstoff, QWidget
 
     gSettings->beginGroup(staticMetaObject.className());
 
-    ProxyModel *proxy = new ProxyModelRohstoff(this);
+    ProxyModel *proxy = new ProxyModelRohstoffAuswahl(this);
     TableView *table = ui->tableView;
 
     table->verticalHeader()->setSectionResizeMode(QHeaderView::ResizeMode::ResizeToContents);
@@ -177,6 +204,14 @@ void DlgRohstoffAuswahl::select(const QString &name)
     int row = proxy->mapRowFromSource(model->getRowWithValue(mNameCol, name));
     if (row >= 0)
         ui->tableView->selectRow(row);
+}
+
+void DlgRohstoffAuswahl::setHefeTyp(Brauhelfer::HefeTyp typ)
+{
+    if (mRohstoff != Brauhelfer::RohstoffTyp::Hefe)
+        return;
+    if (auto* proxy = dynamic_cast<ProxyModelRohstoffAuswahl*>(ui->tableView->model()))
+        proxy->setHefeTyp(static_cast<int>(typ));
 }
 
 QString DlgRohstoffAuswahl::name() const

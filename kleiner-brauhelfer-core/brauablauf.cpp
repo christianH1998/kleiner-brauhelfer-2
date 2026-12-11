@@ -174,6 +174,9 @@ QList<Brauablauf::Schritt> Brauablauf::erzeugen(Brauhelfer *bh, int sudRow, cons
     const QList<int> malze = zeilenSud(mm, ModelMalzschuettung::ColSudID, ModelMalzschuettung::ColDeleted, sudId);
     ModelHefegaben *mhe = bh->modelHefegaben();
     const QList<int> hefen = zeilenSud(mhe, ModelHefegaben::ColSudID, ModelHefegaben::ColDeleted, sudId);
+    // ext-s21: Hefe erst an einem spaeteren Tag (Anstelltag > 0, noch nicht angestellt) => ohne Anstellen-Schritte
+    const int anstelltag = mhe->anstelltag(sudId);
+    const bool anstellenSpaeter = anstelltag > 0 && !ms->anstellzeitpunkt(sudRow).isValid();
 
     // Verfahren und Kuehlart der Anlage, eingeplante Geraete (ext-s18c)
     const int anlageRow = Brauvorbereitung::anlageZeile(bh, sudRow);
@@ -1009,7 +1012,8 @@ QList<Brauablauf::Schritt> Brauablauf::erzeugen(Brauhelfer *bh, int sudRow, cons
         liste.append(s);
     }
 
-    // 17..19 Anstellen
+    // 17..19 Anstellen (ext-s21: entfaellt, wenn erst an einem spaeteren Tag angestellt wird)
+    if (!anstellenSpaeter)
     {
         const double swSoll = sud(ModelSud::ColSWSollAnstellen).toDouble();
         const QVariant swIst = gemessen(ModelMesswerte::SchrittKochende, ModelMesswerte::GroesseExtrakt);
@@ -1039,6 +1043,7 @@ QList<Brauablauf::Schritt> Brauablauf::erzeugen(Brauhelfer *bh, int sudRow, cons
         s.richtzeit = e.richtzeitHandgriff;
         liste.append(s);
     }
+    if (!anstellenSpaeter)
     {
         Schritt s{};
         s.id = QStringLiteral("a.anstellwuerze");
@@ -1056,12 +1061,12 @@ QList<Brauablauf::Schritt> Brauablauf::erzeugen(Brauhelfer *bh, int sudRow, cons
                                   sud(ModelSud::ColSWSollAnstellen), HilfeExtrakt));
         liste.append(s);
     }
+    if (!anstellenSpaeter)
     {
         QStringList namen;
-        for (int h : hefen)
-            if (mhe->data(h, ModelHefegaben::ColZugabeNach).toInt() == 0)
-                namen.append(mhe->data(h, ModelHefegaben::ColName).toString() + QStringLiteral(" (") +
-                             zahl(mhe->data(h, ModelHefegaben::ColMenge).toDouble(), 0) + QStringLiteral(")"));
+        for (int h : mhe->anstellZeilen(sudId))
+            namen.append(mhe->data(h, ModelHefegaben::ColName).toString() + QStringLiteral(" (") +
+                         zahl(mhe->data(h, ModelHefegaben::ColMenge).toDouble(), 0) + QStringLiteral(")"));
         Schritt s{};
         s.id = QStringLiteral("a.hefe");
         s.phase = Phase::Anstellen;
@@ -1070,6 +1075,7 @@ QList<Brauablauf::Schritt> Brauablauf::erzeugen(Brauhelfer *bh, int sudRow, cons
         s.anweisung = namen.isEmpty() ? tr("Hefe zugeben.") : tr("Zugeben: %1.").arg(namen.join(QStringLiteral(", ")));
         s.knopf = tr("Weiter");
         s.richtzeit = 2.0;
+        s.quittungSchritt = ModelMesswerte::SchrittAnstellen; // ext-s21: Anstellzeitpunkt = Gaerbeginn
         liste.append(s);
     }
     {
@@ -1079,6 +1085,9 @@ QList<Brauablauf::Schritt> Brauablauf::erzeugen(Brauhelfer *bh, int sudRow, cons
         s.art = Art::Handlung;
         s.titel = tr("Brautag abgeschlossen");
         s.anweisung = tr("Zusammenfassung prüfen. „Sud gebraut…“ setzt das Braudatum und bucht auf Wunsch die Rohstoffe ab.");
+        if (anstellenSpaeter)
+            s.anweisung += QStringLiteral(" ") + tr("Hefe am %1 zugeben (%n Tag(e) nach dem Brautag): Reiter Gärverlauf → „Jetzt anstellen…“.", "", anstelltag)
+                           .arg(QLocale().toString(QDate::currentDate().addDays(anstelltag), QLocale::ShortFormat));
         s.knopf = tr("Sud gebraut…");
         s.abschluss = true;
         liste.append(s);
@@ -1373,7 +1382,7 @@ QList<Brauablauf::Nebenaufgabe> Brauablauf::nebenaufgaben(const QList<Schritt> &
     {
         bool trocken = false;
         ModelHefegaben *mhe = bh->modelHefegaben();
-        for (int r : zeilenSud(mhe, ModelHefegaben::ColSudID, ModelHefegaben::ColDeleted, sudId))
+        for (int r : mhe->anstellZeilen(sudId)) // ext-s21: nur Anstell-Hefen
         {
             const QString name = mhe->data(r, ModelHefegaben::ColName).toString();
             if (bh->modelHefe()->getValueFromSameRow(ModelHefe::ColName, name, ModelHefe::ColTypTrFl).toInt() == static_cast<int>(Brauhelfer::HefeTyp::Trocken))
@@ -1677,10 +1686,8 @@ QString Brauablauf::abwiegeliste(Brauhelfer *bh, int sudRow, int k)
     else if (k == 10)
     {
         ModelHefegaben *mhe = bh->modelHefegaben();
-        for (int r : zeilenSud(mhe, ModelHefegaben::ColSudID, ModelHefegaben::ColDeleted, sudId))
+        for (int r : mhe->anstellZeilen(sudId)) // ext-s21: Anstell-Hefen (kleinster Anstelltag)
         {
-            if (mhe->data(r, ModelHefegaben::ColZugabeNach).toInt() != 0)
-                continue;
             const QString name = mhe->data(r, ModelHefegaben::ColName).toString();
             const bool trocken = bh->modelHefe()->getValueFromSameRow(ModelHefe::ColName, name, ModelHefe::ColTypTrFl).toInt() == static_cast<int>(Brauhelfer::HefeTyp::Trocken);
             z << QStringLiteral("☐ %1 × %2  (%3)").arg(mhe->data(r, ModelHefegaben::ColMenge).toInt()).arg(name, trocken ? tr("Trockenhefe") : tr("Flüssighefe"));

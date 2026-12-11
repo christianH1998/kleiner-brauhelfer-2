@@ -3,6 +3,7 @@
 
 #include "kleiner-brauhelfer-core_global.h"
 #include "sqltablemodel.h"
+#include <QDateTime>
 
 class Brauhelfer;
 
@@ -207,6 +208,17 @@ public:
     static QString flaschenAnzeige(const QList<Flasche> &liste);
     static int flaschenAnzahl(const QList<Flasche> &liste);
     static double flaschenLiter(const QList<Flasche> &liste);
+
+    // Endvergaerung fuer Karbonisierung/Alkohol (ext-s21): Schnellgaerprobe, falls aktiv, sonst
+    // geschaetzt aus dem Vergaerungsgrad (SREErwartet), hoechstens Restextrakt Jungbier
+    double sreEnde(int row) const;
+    // Anstellen (ext-s21): tatsaechlicher Anstellzeitpunkt (Messwert Anstellen/Beginn), sonst ungueltig
+    QDateTime anstellzeitpunkt(int row) const;
+    // Beginn der Gaerung: Anstellzeitpunkt, sonst Braudatum + geplanter Anstelltag
+    QDateTime gaerbeginn(int row) const;
+    // Hefe soll an einem spaeteren Tag zugegeben werden und ist noch nicht angestellt
+    bool anstellenOffen(int row) const;
+    bool sreEndeGeschaetzt(int row) const;
 
     // Brauprotokoll (ext-s12)
     bool istGemessen(int row, int col) const;

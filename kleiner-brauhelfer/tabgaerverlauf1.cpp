@@ -17,6 +17,10 @@
 #include "dialogs/dlgrohstoffeabziehen.h"
 #include "widgets/widgetdecorator.h"
 #include "plausibel.h"
+#include "dialogs/dlganstellen.h"
+#include <QHBoxLayout>
+#include <QLabel>
+#include <QPushButton>
 
 extern Settings* gSettings;
 
@@ -104,12 +108,53 @@ void TabGaerverlauf1::setup(SudObject *sud)
     connect(mSud->modelWeitereZutatenGaben(), &ProxyModel::dataChanged, this, &TabGaerverlauf1::updateWeitereZutaten);
 
     WidgetDecorator::addDecorator(findChildren<QWidget*>());
+
+    // ext-s21: Anstellen an einem spaeteren Tag als dem Brautag
+    mWdgAnstellen = new QWidget(this);
+    QHBoxLayout *hl = new QHBoxLayout(mWdgAnstellen);
+    hl->setContentsMargins(0, 0, 0, 0);
+    mLblAnstellen = new QLabel(mWdgAnstellen);
+    mLblAnstellen->setWordWrap(true);
+    hl->addWidget(mLblAnstellen, 1);
+    mBtnAnstellen = new QPushButton(tr("Jetzt anstellen…"), mWdgAnstellen);
+    mBtnAnstellen->setToolTip(tr("Hefe jetzt zugeben: Zeitpunkt, Würzemenge und Stammwürze erfassen. Die Gärung zählt ab diesem Zeitpunkt."));
+    hl->addWidget(mBtnAnstellen);
+    ui->verticalLayout->insertWidget(0, mWdgAnstellen);
+    connect(mBtnAnstellen, &QPushButton::clicked, this, [this]() {
+        DlgAnstellen dlg(mSud, this);
+        if (dlg.exec() == QDialog::Accepted)
+            DlgAnstellen::anstellen(this, mSud, dlg.zeitpunkt(), dlg.menge(), dlg.stammwuerze());
+        updateAnstellen();
+    });
+    mWdgAnstellen->setVisible(false);
+}
+
+void TabGaerverlauf1::updateAnstellen()
+{
+    if (!mWdgAnstellen)
+        return;
+    ModelSud *ms = mSud->bh()->modelSud();
+    const bool offen = mSud->getStatus() == static_cast<int>(Brauhelfer::SudStatus::Gebraut) && ms->anstellenOffen(mSud->row());
+    mWdgAnstellen->setVisible(offen);
+    if (offen)
+    {
+        const QDateTime geplant = ms->gaerbeginn(mSud->row());
+        mLblAnstellen->setText(tr("Die Hefe ist noch nicht angestellt (geplant am %1).")
+                               .arg(QLocale().toString(geplant.date(), QLocale::ShortFormat)));
+        QPalette pal = mLblAnstellen->palette();
+        pal.setColor(QPalette::WindowText, gSettings->theme() == Qt::ColorScheme::Dark ? QColor(245, 158, 11) : QColor(204, 102, 0));
+        mLblAnstellen->setPalette(pal);
+    }
 }
 
 void TabGaerverlauf1::showEvent(QShowEvent *event)
 {
     Q_UNUSED(event)
     updateDiagramm();
+    // ext-s21: Status kann sich geaendert haben, waehrend der Reiter verdeckt war (z. B. "Sud gebraut"
+    // im Braumodus): Bearbeitungsleisten und Hinweis "Jetzt anstellen" auffrischen
+    if (mSud->isLoaded())
+        updateValues();
 }
 
 void TabGaerverlauf1::changeEvent(QEvent* event)
@@ -252,6 +297,7 @@ void TabGaerverlauf1::checkEnabled()
 void TabGaerverlauf1::updateValues()
 {
     checkEnabled();
+    updateAnstellen();
 }
 
 void TabGaerverlauf1::dataChangedSchnellgaerverlauf(const QModelIndex& index)
@@ -461,8 +507,13 @@ void TabGaerverlauf1::updateWeitereZutaten()
                 ui->comboBox_GaerungEwzAuswahlEntnahme->addItem(name, id);
         }
     }
+    const bool anstellenOffen = mSud->bh()->modelSud()->anstellenOffen(mSud->row());
+    const QList<int> anstellZeilen = mSud->bh()->modelHefegaben()->anstellZeilen(mSud->id());
     for (int i = 0; i < mSud->modelHefegaben()->rowCount(); ++i)
     {
+        // ext-s21: offene Anstell-Hefen werden mit "Jetzt anstellen" zugegeben
+        if (anstellenOffen && anstellZeilen.contains(mSud->modelHefegaben()->mapRowToSource(i)))
+            continue;
         if (!mSud->modelHefegaben()->data(i, ModelHefegaben::ColZugegeben).toBool())
         {
 
@@ -473,6 +524,7 @@ void TabGaerverlauf1::updateWeitereZutaten()
         }
     }
     ui->widget_EwzZugeben->setVisible(ui->comboBox_GaerungEwzAuswahl->count() > 0);
+    updateAnstellen();
     ui->widget_EwzEntnehmen->setVisible(ui->comboBox_GaerungEwzAuswahlEntnahme->count() > 0);
 }
 

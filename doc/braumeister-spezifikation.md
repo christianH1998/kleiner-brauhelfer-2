@@ -2,7 +2,7 @@
 
 Fachliche und funktionale Spezifikation für einen **eigenständigen Brautag-Begleiter** (Zielplattform: Android-App „Braumeister“). Die Datei ist in sich abgeschlossen. Sie beschreibt Wissen, Formeln, Datenmodell, Ablauflogik und Bedienkonzept, aber keine Programmstruktur.
 
-- Stand: 2026-12-06, Version 0.9.1 (nach der Referenzumsetzung des Braumodus, der Startseite mit Geräten und Wärmemodellen sowie dem Schritt „Brauanlage und Einstellungen“; ab 0.9 Teil B mit Gärung und Abfüllen; 0.9.1 Präzisierungen für die Android-Umsetzung der Formeln). Wird nach jeder Umsetzungsstufe ergänzt (Abschnitt 13).
+- Stand: 2026-12-11, Version 0.10 (nach der Referenzumsetzung des Braumodus, der Startseite mit Geräten und Wärmemodellen sowie dem Schritt „Brauanlage und Einstellungen“; ab 0.9 Teil B mit Gärung und Abfüllen; 0.9.1 Präzisierungen für die Android-Umsetzung der Formeln; 0.10 Hefe-Auswahl am Brautag, Anstellen an einem späteren Tag, geschätzte Endvergärung beim Abfüllen). Wird nach jeder Umsetzungsstufe ergänzt (Abschnitt 13).
 - Referenz: Die Inhalte stammen aus dem Desktop-Programm *kleiner-brauhelfer-2* (Fork) und werden dort als „Braumodus“ umgesetzt. Die App soll **ganz eigenständig** arbeiten, also mit eigener Rezepteingabe und eigener Rechnung, ohne Datenaustausch mit dem Desktop.
 - Kennzeichnung der Herkunft: **[C]** entspricht dem Referenzprogramm · **[Q]** in Quelle geprüft · **[S]** nur Sekundärquelle · **[A]** eigene Ableitung · **[U]** ungeklärte Annahme/Richtwert.
 - Einheiten: Volumen in L (bei 20 °C, wenn nicht anders gesagt), Masse in kg (Malz) bzw. g (Hopfen), Temperatur in °C, Extrakt in °P (Masseprozent), Zeit in min, Leistung in kW.
@@ -148,6 +148,10 @@ Name, Menge, Einheit, Zeitpunkt (*Maischen*, *Kochen*, *Gärung*), Zugabedauer [
 
 ### 3.7 Hefe
 Name, Typ (trocken/flüssig), Menge (Päckchen/g/mL), Zugabe nach [Tage] (0 = beim Anstellen), Vergärungsgrad [%].
+- **Anstell-Hefen:** die Hefegaben mit dem kleinsten „Zugabe nach“. Spätere Hefegaben sind Nachgaben während der Gärung.
+- **Anstelltag** = „Zugabe nach“ der Anstell-Hefen (0 = am Brautag). Bei > 0 wird an einem späteren Tag angestellt (5.9).
+- **Art** (Trockenhefe/Flüssighefe) wird nicht gespeichert, sondern aus dem Typ der (ersten) Anstell-Hefe abgeleitet; Typ unbekannt zählt als Flüssighefe. Trockenhefe ⇒ kein Hefestarter (Startermenge 0) und Rehydrieren statt Temperieren (5.5, k = 10).
+- **Hefe wählen** (am Brautag und in den Braudaten): Auswahl aus den Rohstoffen, gefiltert nach Art (Typ der Art oder unbekannt). Ersetzt den Namen der ersten Anstell-Hefe (Anzahl bleibt) bzw. legt eine Anstell-Hefe mit der empfohlenen Anzahl an (⌈Anstellmenge / Würzemenge je Packung⌉, mindestens 1). Danach Frage nach dem Vergärungsgrad der neuen Hefe (eigener Kalibrierwert vor Herstellerangabe).
 
 ### 3.8 Einstellungen des Braumodus
 | Einstellung | Standard | Bemerkung |
@@ -355,10 +359,12 @@ Schritte entfallen, wenn das Rezept sie nicht enthält. Die Codes beziehen sich 
 | 14 | Kochen | Kochende messen | M | Würzemenge vor dem Hopfenseihen (Soll V_Kochende), SW_Kochende | 7/V, 8/E | |
 | 15 | Whirlpool | Whirlpool/Absetzen | C | Whirlpoolzeit; Ereignisse: Ausschlaggaben; Soll-Endtemperatur (Abkühlmodell) | 13/Beginn, 13/Dauer, 13/T | ja |
 | 16 | Kühlen | Ausschlagen und Kühlen | S | Ziel Anstelltemperatur; Temperatur alle 5 min abgefragt | 14/Beginn, 14/Dauer, 14/T, 8/V | ja |
-| 17 | Anstellen | Verdünnen | H | nur wenn SW_Ist > SW_Soll: Wassermenge (4.9); Speise zurückhalten (falls geplant) | – | |
+| 17 | Anstellen | Verdünnen | H | nur wenn SW_Ist > SW_Soll: Wassermenge (4.9); Speise zurückhalten (falls geplant). Knopf „Hefe später zugeben…“ (5.9) | – | |
 | 18 | Anstellen | Anstellwürze messen | M | Soll V_Anstellen, SW_Anstellen | 9/V, 9/E | |
-| 19 | Anstellen | Hefe zugeben | H | Hefegaben mit „Zugabe nach 0 Tagen“ | Quittung | |
-| 20 | Abschluss | Zusammenfassung | H | Soll/Ist, Ausbeuten, Verdampfung, Gesamtzeit; „Sud gebraut“ | – | |
+| 19 | Anstellen | Hefe zugeben | H | Anstell-Hefen (3.7) mit Anzahl. Knöpfe „Andere Hefe…“ (3.7; Ablauf wird neu erzeugt, der Schritt bleibt aktiv) und „Hefe später zugeben…“ | 9/Beginn (Quittung = Anstellzeitpunkt) | |
+| 20 | Abschluss | Zusammenfassung | H | Soll/Ist, Ausbeuten, Verdampfung, Gesamtzeit; „Sud gebraut“. Bei späterem Anstellen zusätzlich „Hefe am <Datum> zugeben: Jetzt anstellen“ | – | |
+
+Die Schritte 17–19 entfallen, wenn der Anstelltag > 0 ist und noch kein Anstellzeitpunkt (9/Beginn) vorliegt (5.9).
 
 ### 5.3 Maischplan-Zeilen (n = Zeilenindex ab 0, Code 100+n)
 | Typ | Teilschritte |
@@ -406,7 +412,7 @@ Arbeiten, die nicht am Ablauf hängen, laufen **nicht als eigene Schritte**. Sie
 | 7 | Treber entsorgen, Maisch- und Läutergeräte reinigen | 15 | Kochen | Ausschlagen | frei |
 | 8 | Gärbehälter reinigen und desinfizieren | 15 | Kochen | Ausschlagen | frei |
 | 9 | Kühler anschließen; Kühlspirale zum Desinfizieren einhängen | 5 | Kochen | Kochende − 10 min | zeitgebunden (Kochende − 10 min) |
-| 10 | Hefe vorbereiten: Trockenhefe rehydrieren bzw. Flüssighefe/Starter temperieren | 30 | Whirlpool | Hefe zugeben | zeitgebunden: Anstellen − Rehydrierzeit |
+| 10 | Hefe vorbereiten: Trockenhefe rehydrieren bzw. Flüssighefe/Starter temperieren (Art aus den Anstell-Hefen) | 30 | Whirlpool | Hefe zugeben | zeitgebunden: Anstellen − Rehydrierzeit; entfällt bei späterem Anstellen (5.9) |
 
 | 11 | Sudpfanne reinigen (nach dem Ausschlagen) | Reinigungsdauer des Topfs (Standard 15) | Kühlen | Ende | frei |
 | 12 | Behälter für die Gärung ausspülen und desinfizieren (nur Ein-Topf: sie enthielten die Läuterwürze) | 5 | Würze zurückfüllen | Ausschlagen | frei |
@@ -469,6 +475,14 @@ Kühlen:
 - **ohne Kühler:** Schritt „Ausschlagen (ohne Kühler)“ (heiß in den Gärbehälter, Würzetemperatur messen, Hinweis Hitzefestigkeit, Ausschlagmenge), danach „Abkühlen lassen“ (Richtzeit aus 4.8a, Knopf „Abgekühlt“, Braumodus darf geschlossen werden; Anweisung zum offenen Behälter bei „Bottich offen bis“ aus 4.8b).
 
 Kochen: Soll „DMS (Schätzung)“ mit Ampelfarbe und Wertebereich (4.8b), bei gelb/rot der Hinweis „DMS senken: …“ mit den Vorschlägen.
+
+### 5.9 Anstellen an einem späteren Tag
+Beispiel: Würze ohne Kühler über Nacht abkühlen lassen und am Folgetag anstellen.
+- **Festlegen:** in den Braudaten („Anstellen: am Brautag / später, n Tage nach dem Brautag“) oder am Brautag mit „Hefe später zugeben…“ (Schritte 17 und 19, Abfrage der Tage, Standard 1). Gesetzt wird der Anstelltag aller Anstell-Hefen (3.7); der Ablauf wird neu erzeugt und springt zur Zusammenfassung.
+- **Brautag:** Ohne Anstellen-Schritte (17–19) und ohne Nebenaufgabe 10. Die Anstellwürze wird am Anstelltag gemessen, nicht am Brautag. „Sud gebraut“ setzt den Status, legt aber **keine** Gärverlauf-Einträge an; die Anstell-Hefe wird nicht als zugegeben markiert und nicht vom Lager abgezogen.
+- **„Jetzt anstellen…“** (Gärverlauf, solange angestellt werden muss): Zeitpunkt (Standard jetzt, nicht vor dem Braudatum), Würzemenge im Gärbehälter und Stammwürze (vorbelegt mit den Braudaten bzw. Sollwerten, Plausibilität 7.2), Hinweis zum Verdünnen auf SW_Soll (4.9), Anzeige der Hefen. Bestätigen schreibt 9/V, 9/E und 9/Beginn = Anstellzeitpunkt, markiert die Anstell-Hefen als zugegeben (Datum = Anstellzeitpunkt) und legt den ersten Eintrag der Schnellgärprobe und der Hauptgärung an (Zeitstempel = Anstellzeitpunkt, Restextrakt = Stammwürze). Danach optional Lagerabzug der Hefe.
+- **Gärbeginn** = Anstellzeitpunkt (9/Beginn), sonst Braudatum + Anstelltag. Ab dem Gärbeginn zählen die erste Gärverlauf-Zeile und die Dauer der Hauptgärung (14.5). Das Braudatum bleibt der Brautag (MHD, Reifezeit). Spätere Gaben (Stopfhopfen, Zutaten, Nachgabe-Hefe) bleiben relativ zum Braudatum.
+- „Anstellen offen“ heißt: Anstelltag > 0, kein Anstellzeitpunkt und mindestens eine Anstell-Hefe nicht zugegeben.
 
 ## 6 Ablaufmodell
 
@@ -569,7 +583,7 @@ Ein Messwert ist eine Zeile:
 | 6 | Kochbeginn (Pfannevollwürze) |
 | 7 | Kochende vor dem Hopfenseihen |
 | 8 | Kochende/Ausschlagwürze |
-| 9 | Anstellen |
+| 9 | Anstellen (9/Beginn = Anstellzeitpunkt = Gärbeginn, 5.9) |
 | 10 | Abfüllen (außerhalb des Brautags) |
 | 11 | Läutern |
 | 12 | Kochen |
@@ -826,6 +840,7 @@ Ungeprüfte Annahmen, vor einer Veröffentlichung mit Fachliteratur abzugleichen
 | 2026-12-05 | 0.9 | Teil B: Gärung und Messung (14: Restextrakt per Spindel/Refraktometer, Schnellgärprobe, Endvergärung, Gärverlauf), Abfüllen und Karbonisierung (15: CO₂-Grundlagen, Abfüllarten 1–6, Alkohol fertig, Flaschen, Richtwerte), Prüfwerte G1–G6 und A1–A8 |
 | 2026-12-05 | 0.8 | Schritt 0 „Brauanlage und Einstellungen“ (5.2, Code 16), Startseite 5.7 einmalig danach, Anlage nur noch in Schritt 0 wählbar |
 | 2026-11-29 | 0.4 | Anwendertest: Läuterruhe 30 min, Farbmalz in der Läuterruhe, Nachguss-Warmwasser erst in der Läuterruhe, Abwiegelisten und Hopfen-Stückelung (4.10), Messknopf und Anzeige der nächsten Kontrolle, frühes Kochende (siehe 13.3) |
+| 2026-12-11 | 0.10 | Hefe: Anstell-Hefen, Anstelltag, Art aus der Hefe, Hefe wählen am Brautag (3.7, Schritt 19 „Andere Hefe…“); Anstellen an einem späteren Tag mit „Jetzt anstellen“, Gärbeginn = Anstellzeitpunkt, Schritte 17–19 und Nebenaufgabe 10 entfallen (5.9, 5.2, 5.5, Code 9/Beginn); Endvergärung beim Abfüllen ohne Schnellgärprobe geschätzt (14.4, 15.2, 15.4) |
 | 2026-12-06 | 0.9.1 | Vorbereitung Android S01 (Prüfwerte mit dem Referenzprogramm nachgerechnet): vollständige Eingaben der Prüfwerte 4.8a (Topf Ø 45 bzw. 46 cm, ε 0,3, offen; Ziel 99 statt 99,5 °C), Wirkungsgrade in 4.8a an 3.1 angeglichen (Platte/Induktion 75 %), Emissionsgrad 0,9 für alle Materialien außer Edelstahl/Aluminium (auch Emaille), Rundungsregeln (Aufheizminuten kaufmännisch, Abkühlen ohne Kühler auf 10 min), F13 mit beiden Rechenwegen, Verweis 4.1 → 14.3 und Prüfwert G7 Spindel-Temperaturkorrektur, offener Punkt mittlere Stammwürze für Tinseth |
 
 ### 13.1 Erkenntnisse aus der Referenzumsetzung (S16a)
@@ -935,7 +950,8 @@ Begleitet den Sud vom Anstellen bis zum Abfüllen: Restextrakt messen, Gärverla
 - Mit aktiver Schnellgärprobe gilt SRE_Ende = letzter Wert der Schnellgärprobe. Ohne sie wird geschätzt [C]:
   SRE_Ende ≈ SRE aus Vergärungsgrad (14.2) mit SW' = SW − SW_unvergärbar und V = Vergärungsgrad der Hefe; danach + SW_unvergärbar. SW_unvergärbar ist der Extraktanteil unvergärbarer Zutaten (z. B. Laktose).
 - **Vergärungsgrad der Hefe:** Herstellerangabe; nach jedem Sud mit Schnellgärprobe und nur einer Hefe wird der gemessene sEVG als Kalibrierwert der Hefe gesammelt (Median, Ausreißer nach 9.2, Plausibilität 40–100 %). Ohne Schnellgärprobe zählt der Sud nicht („Endvergärung unsicher“).
-- **Ist-Restextrakt des Suds** (für Vergärungsgrad und Alkohol): SRE_Ist = Schnellgärprobe, wenn aktiv, sonst Restextrakt des Jungbiers.
+- **Ist-Restextrakt des Suds** (für Vergärungsgrad und Statistik): SRE_Ist = Schnellgärprobe, wenn aktiv, sonst Restextrakt des Jungbiers.
+- **Endvergärung für Abfüllen und Alkohol** (ab 0.10): SRE_Ende = Schnellgärprobe, wenn aktiv, sonst min(SRE aus Vergärungsgrad, SRE_Jungbier). Ein Jungbier, das weiter vergoren ist als erwartet, liefert damit keine negative Restvergärung. Die App zeigt dann „Endvergärung aus dem Vergärungsgrad geschätzt (x °P) – Schnellgärprobe empfohlen“.
 
 ### 14.5 Gärverlauf (Messreihen)
 Drei Messreihen je Sud. Jede Zeile: Zeitstempel, Werte, Bemerkung. „Tage“ = ganze Tage seit der ersten Zeile der Reihe.
@@ -947,7 +963,8 @@ Drei Messreihen je Sud. Jede Zeile: Zeitstempel, Werte, Bemerkung. „Tage“ = 
 | Nachgärung/Reifung | Druck (bar Überdruck), Temperatur | CO₂ = c(p, T) nach 15.2 | letzte Zeile ⇒ CO₂-Ist des fertigen Biers |
 
 - Diagramme: Restextrakt und Temperatur über der Zeit (Haupt-/Schnellgärung), erwartete Endvergärung (14.4) als Grenzlinie; CO₂ und Druck über der Zeit (Nachgärung).
-- **Kennzahlen der Hauptgärung** [C]: Dauer = Tage vom Braudatum bis zum Abfülldatum; Temperatur = Mittelwert aller Temperaturen der Reihe.
+- **Kennzahlen der Hauptgärung** [C]: Dauer = Tage vom Gärbeginn (5.9; am Brautag angestellt = Braudatum) bis zum Abfülldatum; Temperatur = Mittelwert aller Temperaturen der Reihe.
+- **Erste Zeilen** von Schnellgärprobe und Hauptgärung: beim Anstellen am Brautag mit „Sud gebraut“ (Zeitstempel = Anstellzeitpunkt, sonst Braudatum), beim späteren Anstellen mit „Jetzt anstellen“ (5.9); Restextrakt = Stammwürze.
 - **Gärzutaten:** Hefegaben und Zutaten mit Zeitpunkt „Gärung“ (z. B. Stopfhopfen) werden mit Datum zugegeben bzw. entnommen. Sind nicht alle zugegeben/entnommen, fragt die App beim Abfüllen nach.
 - Plausibilität (7.2) [C]: Restextrakt −2 … 25 °P (Refraktometerwerte können leicht negativ sein), Temperatur −5 … 40 °C, Druck 0 … 6 bar.
 
@@ -986,7 +1003,7 @@ Ziel: das Jungbier mit dem gewünschten CO₂-Gehalt abfüllen und die Mengen da
 - **Löslichkeit (Henry):** c(p, T) [g/L] = (1,013 + p) · e^(−10,73797 + 2617,25 / (T + 273,15)) · 10, p = Überdruck in bar. Umkehrung p(c, T) = c / (e^(…) · 10) − 1,013.
 - **Rest-CO₂ nach der Gärung:** c(0, T_Karbonisierung). Maßgeblich ist die *höchste* Temperatur seit Gärende, weil das Bier bei Wärme CO₂ abgibt [Q6 S].
 - **CO₂ aus Extrakt:** 0,468 g CO₂ je g vergorenem Extrakt [U]: CO₂_Vergärung(SW, TRE) = 0,468 · 10 · (SW − TRE) in g/L.
-- **Noch nötiges CO₂:** N = c_Ziel − c(0, T_Karb) − CO₂_Vergärung(TRE(SW, SRE_Jungbier), TRE(SW, SRE_Ende)). Der letzte Term ist das CO₂, das der Restextrakt des Jungbiers bis zur Endvergärung noch liefert.
+- **Noch nötiges CO₂:** N = c_Ziel − c(0, T_Karb) − CO₂_Vergärung(TRE(SW, SRE_Jungbier), TRE(SW, SRE_Ende)). Der letzte Term ist das CO₂, das der Restextrakt des Jungbiers bis zur Endvergärung noch liefert. SRE_Ende nach 14.4: ohne Schnellgärprobe geschätzt, damit ein höherer Restextrakt im Jungbier weniger Zucker bzw. Speise ergibt.
 - **Zucker** [g/L Jungbier] = max(N / 0,468, 0).
 - **Speise** [L je L Jungbier] = max(N / CO₂_Vergärung(SW, TRE(SW, SRE_Ende)), 0). Ist das Potenzial ≤ 0, gibt es keine Lösung (unendlich).
 - **Spundungsdruck** [bar] = max(p(c_Ziel, T_Jungbier), 0).
@@ -995,7 +1012,7 @@ Ziel: das Jungbier mit dem gewünschten CO₂-Gehalt abfüllen und die Mengen da
 ### 15.3 Abfüllarten [C]
 | Art | Name | Zucker/Speise | Alkohol fertig (15.4) | Verdünnung | Anzeige |
 |---|---|---|---|---|---|
-| 1 | Zucker in den ganzen Sud | Zucker = Zucker[g/L] · Jungbiermenge, als Lösung | A_v(SW, SRE_Ist, Zucker) | ja | Zucker gesamt, je Flasche, Konzentration der Lösung |
+| 1 | Zucker in den ganzen Sud | Zucker = Zucker[g/L] · Jungbiermenge, als Lösung | A_v(SW, SRE_Ende, Zucker) | ja | Zucker gesamt, je Flasche, Konzentration der Lösung |
 | 2 | Zucker je Flasche | g/L = fester Wert, sonst Rechner; Zucker = g/L · Jungbiermenge | wie 1 | nein | g je Flasche je Größe, Richtwert 0,5/0,33 L |
 | 3 | Speise | Speise = min(nötig, vorhanden); reicht sie nicht: Rest-Zucker = Zucker_ges − Speise_vorh · CO₂_Vergärung(SW, TRE_Ende) / 0,468 | wie 1 | ja | Speise gesamt, je Flasche, Rest-Zucker |
 | 4 | Spunden (rechtzeitig schlauchen) | keins | A_v(SW, SRE_Ende): ohne Schnellgärprobe aus dem Vergärungsgrad | – | Grünschlauchzeitpunkt, Spundungsdruck |
@@ -1006,6 +1023,7 @@ Ziel: das Jungbier mit dem gewünschten CO₂-Gehalt abfüllen und die Mengen da
 - **Süßkraft:** Die angezeigte Zuckermenge (Art 1, 3) ist Zucker / Süßkraft [C, fachlich U: Glukose-Monohydrat bräuchte eher × 1,1, siehe 15.8].
 - **Hinweise der App:**
   - Art 4 ohne Schnellgärprobe: „Nur aus dem Vergärungsgrad geschätzt – Schnellgärprobe empfohlen“.
+  - Arten 1, 2, 3 (und ohne Auswahl) ohne Schnellgärprobe: „Endvergärung aus dem Vergärungsgrad geschätzt (x °P). Für eine genaue Zuckermenge eine Schnellgärprobe messen.“
   - Liegt der Restextrakt des Jungbiers unter dem Grünschlauchzeitpunkt, wird das Ziel-CO₂ nicht erreicht: Hinweis und Angebot von Art 6.
 - **Prüfungen beim Abfüllen:**
   - Nicht alle Gärzutaten zugegeben/entnommen ⇒ Rückfrage.
@@ -1017,7 +1035,7 @@ Ziel: das Jungbier mit dem gewünschten CO₂-Gehalt abfüllen und die Mengen da
 - **Alkohol fertig:** A = A_v(SW, SRE, A_Zucker) / (1 + V_Wasser / V_Jungbier) mit:
   - A_Zucker = 0,488 · Zucker[g] / V_Jungbier / 10 (Alkohol aus Zucker, wird zu A_w addiert; Einheitenmischung w/v zu w/w, Fehler ≈ 1 % relativ [A]).
   - Verdünnung V_Wasser nur bei Zucker > 0 und Art 1 oder 3.
-  - SRE = SRE_Ist (14.4), bei Art 4/6 ohne Schnellgärprobe die geschätzte Endvergärung.
+  - SRE = SRE_Ende (14.4: Schnellgärprobe, sonst geschätzt) für die Arten 1, 2, 3, 4, 6 und ohne Auswahl; Art 5 (Zwangskarbonisierung) SRE_Ist ohne Zuwachs.
 - **Reifezeit:** Wochen seit Beginn der Reifung (sonst Abfülldatum): ⌊Tage / 7⌋ + 1.
 
 ### 15.5 Flaschen
