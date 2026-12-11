@@ -7,6 +7,7 @@
 #include "dialogs/dlgrohstoffauswahl.h"
 #include "commands/undostack.h"
 #include "commands/setmodeldatacommand.h"
+#include "commands/addrowcommand.h"
 
 extern UndoStack* gUndoStack;
 
@@ -68,13 +69,15 @@ bool hefeWaehlen(QWidget *parent, SudObject *sud, Brauhelfer::HefeTyp filter)
     const bool starterWeg = trocken && qAbs(sud->getMengeHefestarter()) > 0.005;
     if (z.isEmpty())
     {
-        // neue Hefegabe wie "Neue Hefegabe" im Rezept (Anlegen nicht rueckgaengig machbar)
+        // neue Hefegabe wie "Neue Hefegabe" im Rezept; ext-s22: mit Rueckgaengig (AddRowCommand)
         QMap<int, QVariant> values({{ModelHefegaben::ColSudID, sud->id()},
                                     {ModelHefegaben::ColName, name},
                                     {ModelHefegaben::ColMenge, qMax(1, empfohleneAnzahl(sud, name))}});
-        sud->modelHefegaben()->append(values);
+        gUndoStack->beginMacro(QStringLiteral("macro"));
+        gUndoStack->push(new AddRowCommand(mh, values));
         if (starterWeg)
             gUndoStack->push(new SetModelDataCommand(sud->bh()->modelSud(), sud->row(), ModelSud::ColMengeHefestarter, 0.0));
+        gUndoStack->endMacro();
     }
     else if (name != alt || starterWeg)
     {

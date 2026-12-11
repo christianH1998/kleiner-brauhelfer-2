@@ -467,9 +467,20 @@ QList<Brauablauf::Schritt> Brauablauf::erzeugen(Brauhelfer *bh, int sudRow, cons
             break;
         }
         case Brauhelfer::RastTyp::Aufheizen:
-            liste.append(aufheizen(QStringLiteral("aufheizen"), tr("Aufheizen auf %1").arg(grad(tRast)), tVorher, tRast,
-                                   code, ModelMesswerte::GroesseDauerAufheizen, true));
+        {
+            Schritt s = aufheizen(QStringLiteral("aufheizen"), tr("Aufheizen auf %1").arg(grad(tRast)), tVorher, tRast,
+                                  code, ModelMesswerte::GroesseDauerAufheizen, true);
+            if (tRast < tVorher - 0.5)
+            {
+                // ext-s22: fallende Temperatur (z. B. Abmaischen 76 -> Rast 50 °C) ist kein Heizschritt
+                s.titel = tr("Abkühlen auf %1").arg(grad(tRast));
+                s.anweisung = tr("Nicht heizen; unter Rühren auf %1 abkühlen lassen.").arg(grad(tRast));
+                s.heizBit = 0;
+                s.soll.removeLast(); // Aufheizzeit entfaellt (0 min)
+            }
+            liste.append(s);
             break;
+        }
         case Brauhelfer::RastTyp::Zubruehen:
         {
             Schritt s = handlung(QStringLiteral("zubruehen"), tr("Zubrühen"),
@@ -1086,8 +1097,13 @@ QList<Brauablauf::Schritt> Brauablauf::erzeugen(Brauhelfer *bh, int sudRow, cons
         s.titel = tr("Brautag abgeschlossen");
         s.anweisung = tr("Zusammenfassung prüfen. „Sud gebraut…“ setzt das Braudatum und bucht auf Wunsch die Rohstoffe ab.");
         if (anstellenSpaeter)
-            s.anweisung += QStringLiteral(" ") + tr("Hefe am %1 zugeben (%n Tag(e) nach dem Brautag): Reiter Gärverlauf → „Jetzt anstellen…“.", "", anstelltag)
-                           .arg(QLocale().toString(QDate::currentDate().addDays(anstelltag), QLocale::ShortFormat));
+        {
+            // ext-s22: Einzahl/Mehrzahl ohne "Tag(e)"
+            const QString datum = QLocale().toString(QDate::currentDate().addDays(anstelltag), QLocale::ShortFormat);
+            s.anweisung += QStringLiteral(" ") + (anstelltag == 1
+                           ? tr("Hefe am %1 zugeben (1 Tag nach dem Brautag): Reiter Gärverlauf → „Jetzt anstellen…“.").arg(datum)
+                           : tr("Hefe am %1 zugeben (%2 Tage nach dem Brautag): Reiter Gärverlauf → „Jetzt anstellen…“.").arg(datum).arg(anstelltag));
+        }
         s.knopf = tr("Sud gebraut…");
         s.abschluss = true;
         liste.append(s);

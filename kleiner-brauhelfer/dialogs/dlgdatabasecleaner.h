@@ -39,6 +39,7 @@ private:
     bool testRange5();
     bool testRange6();
     bool testRange7();
+    bool testJungbier();
 
 private:
     Ui::DlgDatabaseCleaner *ui;
@@ -46,6 +47,7 @@ private:
     QMap<int, QString> mAnlagenIds;
     QList<std::function<bool()> > mTestFncs;
     QList<std::function<bool()> >::iterator mItTestFncs;
+    bool mJungbierModus = false;
 };
 
 #endif // DLGDATABASECLEANER_H

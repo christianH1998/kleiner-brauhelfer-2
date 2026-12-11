@@ -16,6 +16,7 @@
 #include "commands/undostack.h"
 #include "commands/setmesswertcommand.h"
 #include "commands/setmodeldatacommand.h"
+#include "commands/addrowcommand.h"
 
 extern Settings* gSettings;
 
@@ -134,17 +135,17 @@ void DlgAnstellen::anstellen(QWidget *parent, SudObject *sud, const QDateTime &z
         gUndoStack->push(new SetModelDataCommand(mh, r, ModelHefegaben::ColZugabeDatum, zeitpunkt));
         gUndoStack->push(new SetModelDataCommand(mh, r, ModelHefegaben::ColZugegeben, true));
     }
-    gUndoStack->endMacro();
-
-    // erste Gaerverlauf-Eintraege (wie "Sud gebraut" bei Anstellen am Brautag)
+    // erste Gaerverlauf-Eintraege (wie "Sud gebraut" bei Anstellen am Brautag);
+    // ext-s22: im selben Rueckgaengig-Schritt wie das Anstellen
     if (sud->modelSchnellgaerverlauf()->rowCount() == 0)
-        sud->modelSchnellgaerverlauf()->append({{ModelSchnellgaerverlauf::ColSudID, sud->id()},
-                                                {ModelSchnellgaerverlauf::ColZeitstempel, zeitpunkt},
-                                                {ModelSchnellgaerverlauf::ColRestextrakt, sw}});
+        gUndoStack->push(new AddRowCommand(bh->modelSchnellgaerverlauf(), {{ModelSchnellgaerverlauf::ColSudID, sud->id()},
+                                                                           {ModelSchnellgaerverlauf::ColZeitstempel, zeitpunkt},
+                                                                           {ModelSchnellgaerverlauf::ColRestextrakt, sw}}));
     if (sud->modelHauptgaerverlauf()->rowCount() == 0)
-        sud->modelHauptgaerverlauf()->append({{ModelHauptgaerverlauf::ColSudID, sud->id()},
-                                              {ModelHauptgaerverlauf::ColZeitstempel, zeitpunkt},
-                                              {ModelHauptgaerverlauf::ColRestextrakt, sw}});
+        gUndoStack->push(new AddRowCommand(bh->modelHauptgaerverlauf(), {{ModelHauptgaerverlauf::ColSudID, sud->id()},
+                                                                         {ModelHauptgaerverlauf::ColZeitstempel, zeitpunkt},
+                                                                         {ModelHauptgaerverlauf::ColRestextrakt, sw}}));
+    gUndoStack->endMacro();
 
     if (gSettings->isModuleEnabled(Settings::ModuleLagerverwaltung))
     {

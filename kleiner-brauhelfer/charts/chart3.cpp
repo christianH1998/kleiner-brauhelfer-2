@@ -84,6 +84,11 @@ void Chart3::clear()
     graph1Limit->setVisible(false);
     graph2->setVisible(false);
     graph3->setVisible(false);
+    // ext-s22: alte Daten verwerfen, sonst bleiben Achsen des vorigen Suds stehen
+    graph1->data()->clear();
+    graph1Limit->data()->clear();
+    graph2->data()->clear();
+    graph3->data()->clear();
     select(-1);
 }
 
@@ -146,6 +151,12 @@ void Chart3::setData1Limit(double value)
 
 void Chart3::rescale()
 {
+    // ext-s22: ohne Daten keine Achsenbeschriftung (sonst 01.01.1970 bzw. Achse des vorigen Suds)
+    const bool leer = !graph1->visible() && !graph2->visible() && !graph3->visible();
+    xAxis->setTickLabels(!leer);
+    yAxis->setTickLabels(!leer);
+    if (leer)
+        return;
     rescaleAxes(true);
     QCPRange range = xAxis->range();
     double expand = 0.01*range.size();

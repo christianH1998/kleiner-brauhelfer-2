@@ -1595,3 +1595,47 @@ Hinweise S21:
     Schnellgärprobe, Zucker/Alkohol), alle Rundlauftests inkl. neuer Fälle (Abfüllart 3a,
     Braumodus "Anstelltag 1"), Umkehrtest, Export 2009 + Original-Programm, App-Test per UI-
     Automation auf einer Kopie der Testdatenbank (doc/claude/endtest-s21.md).
+
+==========================================================================================
+S22 – Behebung der Befunde aus dem Endtest S21 (2026-12-11, ext-s22)
+==========================================================================================
+Keine Datenbankänderung (DB bleibt 2015).
+
+Import BeerXML:
+  - Hopfenmengen stimmen jetzt (vorher 1000-fach zu klein, z. B. 0,0128 g statt 12,8 g).
+  - Rasttypen werden übernommen (Aufheizen, Zubrühen, Dekoktion statt immer "Einmaischen").
+  - Keine doppelte Einmaisch-Zeile mehr, wenn der erste Schritt schon das Einmaischen ist.
+  - Die Hefeanzahl wird aus der Menge geschätzt (bisher 0).
+
+Sudliste: Nach Kopieren, Teilen oder Importieren erscheint keine zusätzliche leere Zeile mehr
+  (Zähler z. B. "17 / 17" statt "18 / 17"). Fehler bestand schon im Original-Programm.
+
+Etiketten:
+  - "PDF speichern" beachtet Startposition und Druckversatz (bisher immer ab Zeile 1, Spalte 1).
+  - Schließen des Dialogs während der Rückfrage "Startposition weiterschalten?" ist abgesichert.
+
+Kalibrierung: Die beiden Teile eines geteilten Suds zählen nur einmal (der zweite Teil steht in
+  der Vorschau als "Ignoriert – Teil eines geteilten Suds, schon gezählt").
+
+Braumodus:
+  - Fällt die Temperatur zur nächsten Rast (z. B. 76 °C → Läuterruhe 50 °C), heißt der Schritt
+    "Abkühlen auf 50 °C": nicht heizen, keine Aufheizzeit.
+  - Im letzten Schritt stehen nicht quittierte Hopfengaben/Zutaten grau als "nicht bestätigt: …"
+    statt rot mit Alarm. "Erledigt" trägt sie weiterhin nach.
+  - Text "1 Tag / 3 Tage nach dem Brautag" in Einzahl bzw. Mehrzahl (auch Reiter Braudaten).
+
+Weitere:
+  - Gärverlauf: leere Diagramme ohne Datumsachse (kein 01.01.1970, keine Achsen des vorigen Suds).
+  - Rückgängig (Strg+Z) nimmt jetzt auch die neue Hefegabe bei "Hefe wählen…" und die ersten
+    Gärverlauf-Zeilen bei "Jetzt anstellen…" zurück.
+  - Datenbank bereinigen: neuer letzter Test "Restextrakt Jungbier = Stammwürze" mit Knopf
+    "Vorbelegen" (setzt den erwarteten Restextrakt ein).
+  - Ausrüstung: Die rechte Spalte wird bei schmalem Bildschirm nicht mehr zusammengedrückt;
+    "Ansicht zurücksetzen" setzt auch die Aufteilung zurück.
+  - Kalibrierung: Text "Altbestand: n".
+
+Nicht umgesetzt (laut Anwender nicht gefordert): Übersetzungen der neuen Texte (en/sv/nl),
+  Mausrad-Schutz für Zahlenfelder.
+Tests: Regression ohne Abweichung, Braumodus-Schrittlisten mit einer erwarteten Änderung, alle
+  Rundlauftests, neuer Test --rundlauf-s22, App-Test der behobenen Punkte auf einer Kopie der
+  Testdatenbank (doc/claude/endtest-s22.md).

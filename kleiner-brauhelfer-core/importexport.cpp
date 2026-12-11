@@ -724,36 +724,52 @@ int ImportExport::importBeerXml(Brauhelfer* bh, const QByteArray &content)
         int sudId = bh->modelSud()->data(sudRow, ModelSud::ColID).toInt();
 
         // Rasten
+        // ext-s22: TYPE (BeerXML 1.0) statt TYP; erster Infusionsschritt wird die Einmaisch-Zeile,
+        // Infusion ohne Wassermenge ist eine Temperaturrast (so exportieren viele Programme)
         double V_tot = bh->modelSud()->data(sudRow, ModelSud::Colerg_WHauptguss).toDouble();
-        values.clear();
-        values[ModelMaischplan::ColSudID] = sudId;
-        values[ModelMaischplan::ColTyp] = static_cast<int>(Brauhelfer::RastTyp::Einmaischen);
-        values[ModelMaischplan::ColName] = "Einmaischen";
-        values[ModelMaischplan::ColAnteilWasser] = 100;
-        values[ModelMaischplan::ColAnteilMalz] = 100;
-        values[ModelMaischplan::ColTempRast] = nMashSteps.firstChildElement(QStringLiteral("MASH_STEP")).firstChildElement(QStringLiteral("STEP_TEMP")).text().toDouble();
-        values[ModelMaischplan::ColDauerRast] = 10;
-        bh->modelMaischplan()->appendDirect(values);
+        bool ersterSchritt = true;
         for (QDomNode n = nMashSteps.firstChildElement(QStringLiteral("MASH_STEP")); !n.isNull(); n = n.nextSiblingElement(QStringLiteral("MASH_STEP")))
         {
-            QString typ = n.firstChildElement(QStringLiteral("TYP")).text().toLower();
+            const QString typ = n.firstChildElement(QStringLiteral("TYPE")).text().trimmed().toLower();
+            const double infuse = n.firstChildElement(QStringLiteral("INFUSE_AMOUNT")).text().toDouble();
+            if (ersterSchritt && typ != QStringLiteral("infusion") && !typ.isEmpty())
+            {
+                // erster Schritt ist keine Infusion: eigene Einmaisch-Zeile davor
+                values.clear();
+                values[ModelMaischplan::ColSudID] = sudId;
+                values[ModelMaischplan::ColTyp] = static_cast<int>(Brauhelfer::RastTyp::Einmaischen);
+                values[ModelMaischplan::ColName] = QStringLiteral("Einmaischen");
+                values[ModelMaischplan::ColAnteilWasser] = 100;
+                values[ModelMaischplan::ColAnteilMalz] = 100;
+                values[ModelMaischplan::ColTempRast] = n.firstChildElement(QStringLiteral("STEP_TEMP")).text().toDouble();
+                values[ModelMaischplan::ColDauerRast] = 10;
+                bh->modelMaischplan()->appendDirect(values);
+                ersterSchritt = false;
+            }
             values.clear();
             values[ModelMaischplan::ColSudID] = sudId;
             values[ModelMaischplan::ColName] = n.firstChildElement(QStringLiteral("NAME")).text();
             values[ModelMaischplan::ColTempRast] = n.firstChildElement(QStringLiteral("STEP_TEMP")).text().toDouble();
             values[ModelMaischplan::ColDauerRast] = n.firstChildElement(QStringLiteral("STEP_TIME")).text().toDouble();
-            if (typ == QStringLiteral("temperature"))
+            if (ersterSchritt)
             {
-                values[ModelMaischplan::ColTyp] = static_cast<int>(Brauhelfer::RastTyp::Aufheizen);
+                values[ModelMaischplan::ColTyp] = static_cast<int>(Brauhelfer::RastTyp::Einmaischen);
+                values[ModelMaischplan::ColAnteilWasser] = 100;
+                values[ModelMaischplan::ColAnteilMalz] = 100;
+                ersterSchritt = false;
             }
-            else if (typ == QStringLiteral("infusion"))
+            else if (typ == QStringLiteral("infusion") && infuse > 0.0 && V_tot > 0.0)
             {
                 values[ModelMaischplan::ColTyp] = static_cast<int>(Brauhelfer::RastTyp::Zubruehen);
-                values[ModelMaischplan::ColAnteilWasser] = 100 * n.firstChildElement(QStringLiteral("INFUSE_AMOUNT")).text().toDouble() / V_tot;
+                values[ModelMaischplan::ColAnteilWasser] = 100 * infuse / V_tot;
             }
             else if (typ == QStringLiteral("decoction"))
             {
                 values[ModelMaischplan::ColTyp] = static_cast<int>(Brauhelfer::RastTyp::Dekoktion);
+            }
+            else
+            {
+                values[ModelMaischplan::ColTyp] = static_cast<int>(Brauhelfer::RastTyp::Aufheizen);
             }
             bh->modelMaischplan()->appendDirect(values);
         }
@@ -827,7 +843,7 @@ int ImportExport::importBeerXml(Brauhelfer* bh, const QByteArray &content)
                 values.clear();
                 values[ModelHopfengaben::ColSudID] = sudId;
                 values[ModelHopfengaben::ColName] = n.firstChildElement(QStringLiteral("NAME")).text();
-                values[ModelHopfengaben::Colerg_Menge] = n.firstChildElement(QStringLiteral("AMOUNT")).text().toDouble();
+                values[ModelHopfengaben::Colerg_Menge] = n.firstChildElement(QStringLiteral("AMOUNT")).text().toDouble() * 1000; // kg -> g (ext-s22)
                 values[ModelHopfengaben::ColZeit]  = n.firstChildElement(QStringLiteral("TIME")).text().toDouble();
                 values[ModelHopfengaben::ColAlpha] = n.firstChildElement(QStringLiteral("ALPHA")).text().toDouble();
                 values[ModelHopfengaben::ColPellets] = n.firstChildElement(QStringLiteral("FORM")).text() == QStringLiteral("Pellet");
@@ -839,12 +855,20 @@ int ImportExport::importBeerXml(Brauhelfer* bh, const QByteArray &content)
 
         // Hefe
         QDomNode nYeasts = nRecipe.firstChildElement(QStringLiteral("YEASTS"));
+        int anzahlHefen = 0;
+        for (QDomNode n = nYeasts.firstChildElement(QStringLiteral("YEAST")); !n.isNull(); n = n.nextSiblingElement(QStringLiteral("YEAST")))
+            ++anzahlHefen;
         for (QDomNode n = nYeasts.firstChildElement(QStringLiteral("YEAST")); !n.isNull(); n = n.nextSiblingElement(QStringLiteral("YEAST")))
         {
+            // ext-s22: Anzahl wie empfohlen (Wuerzemenge je Einheit aus den Rohstoffen, sonst 20 L wie MMuM)
+            const QString name = n.firstChildElement(QStringLiteral("NAME")).text();
+            const int rowHefe = bh->modelHefe()->getRowWithValue(ModelHefe::ColName, name);
+            const double wuerzemenge = rowHefe >= 0 ? bh->modelHefe()->data(rowHefe, ModelHefe::ColWuerzemenge).toDouble() : 0.0;
             values.clear();
             values[ModelHefegaben::ColSudID] = sudId;
-            values[ModelHefegaben::ColName] = n.firstChildElement(QStringLiteral("NAME")).text();
-            values[ModelHefegaben::ColMenge] = 0;
+            values[ModelHefegaben::ColName] = name;
+            values[ModelHefegaben::ColMenge] = wuerzemenge > 0.0 ? qMax(1, qCeil(menge / wuerzemenge))
+                                                                 : qMax(1, qCeil(menge / 20.0 / qMax(1, anzahlHefen)));
             bh->modelHefegaben()->append(values);
         }
 

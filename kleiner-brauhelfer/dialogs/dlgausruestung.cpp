@@ -3,6 +3,7 @@
 #include <QKeyEvent>
 #include <QMessageBox>
 #include <QScrollBar>
+#include <QTimer>
 #include "plausibel.h"
 #include "brauhelfer.h"
 #include "settings.h"
@@ -278,6 +279,20 @@ void DlgAusruestung::loadSettings()
     ui->sliderAusbeuteSude->setValue(gSettings->value("AnzahlDurchschnitt").toInt());
     gSettings->endGroup();
     ui->tableViewAnlagen->selectRow(0);
+    // ext-s22 (V3): die gespeicherte Splitterstellung stammt evtl. von einem breiteren Bildschirm;
+    // die Eingabespalte rechts dann so weit verbreitern, dass ihr Inhalt passt (hoechstens 60 %)
+    QTimer::singleShot(0, this, [this]() {
+        const QList<int> sizes = ui->splitterVertical->sizes();
+        if (sizes.size() != 2)
+            return;
+        const int gesamt = sizes[0] + sizes[1];
+        int noetig = ui->scrollArea->widget()->minimumSizeHint().width()
+                     + ui->scrollArea->verticalScrollBar()->sizeHint().width()
+                     + 2 * ui->scrollArea->frameWidth();
+        noetig = qMin(noetig, gesamt * 6 / 10);
+        if (sizes[1] < noetig)
+            ui->splitterVertical->setSizes({gesamt - noetig, noetig});
+    });
 }
 
 void DlgAusruestung::restoreView()
@@ -289,6 +304,8 @@ void DlgAusruestung::restoreView()
     gSettings->remove("tableStateSude");
     gSettings->remove("splitterState");
     gSettings->remove("splitterStateSude");
+    gSettings->remove("splitterStateLeft");
+    gSettings->remove("splitterStateVertical");
     gSettings->endGroup();
 }
 

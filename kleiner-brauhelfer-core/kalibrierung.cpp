@@ -180,6 +180,16 @@ Kalibrierung::Ergebnis Kalibrierung::berechne(const Brauhelfer* bh, const QStrin
     });
 
     QVector<int> kandidaten;
+    // ext-s22: Teile eines geteilten Suds (gleicher Brauzeitpunkt, gleicher Wert) nur einmal werten
+    QVector<QPair<QDateTime, double>> gezaehlt;
+    auto teilVon = [&gezaehlt](const QDateTime &zeit, double wert) {
+        if (!zeit.isValid())
+            return false;
+        for (const auto &g : std::as_const(gezaehlt))
+            if (g.first == zeit && std::fabs(g.second - wert) <= 1e-6 * qMax(1.0, std::fabs(wert)))
+                return true;
+        return false;
+    };
     for (int row : rows)
     {
         Eintrag e;
@@ -212,6 +222,11 @@ Kalibrierung::Ergebnis Kalibrierung::berechne(const Brauhelfer* bh, const QStrin
             e.status = Ungueltig;
             e.grund = QObject::tr("außerhalb %1 – %2 %3").arg(QLocale().toString(pmin, 'f', dez), QLocale().toString(pmax, 'f', dez), einheit(parameter));
         }
+        else if (teilVon(ms->data(row, ModelSud::ColBraudatum).toDateTime(), e.wert))
+        {
+            e.status = Ignoriert;
+            e.grund = QObject::tr("Teil eines geteilten Suds, schon gezählt");
+        }
         else if (nurGemessen && !e.gemessen)
         {
             e.status = OhneMesswerte;
@@ -219,6 +234,7 @@ Kalibrierung::Ergebnis Kalibrierung::berechne(const Brauhelfer* bh, const QStrin
         }
         else
         {
+            gezaehlt.append(qMakePair(ms->data(row, ModelSud::ColBraudatum).toDateTime(), e.wert));
             ++erg.verfuegbar;
             if (kandidaten.size() < anzahlSude)
             {

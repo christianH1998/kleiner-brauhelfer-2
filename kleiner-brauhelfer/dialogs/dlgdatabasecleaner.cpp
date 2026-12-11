@@ -54,6 +54,35 @@ private:
     QList<int> mEmptyFieldsCol;
 };
 
+// ext-s22: Rezepte, bei denen "Restextrakt Jungbier" auf der Stammwuerze steht (Vorbelegung nie
+// angewendet, Altdaten). Beim Abfuellen ergibt das 0 g Zucker.
+class JungbierProxyModel : public ProxyModel
+{
+public:
+    explicit JungbierProxyModel(QObject* parent = nullptr) : ProxyModel(parent) {}
+    QVariant data(const QModelIndex& index, int role) const Q_DECL_OVERRIDE
+    {
+        if (role == Qt::BackgroundRole && index.column() == ModelSud::ColSWJungbier)
+            return gSettings->colorErrorBase;
+        return ProxyModel::data(index, role);
+    }
+protected:
+    bool filterAcceptsRow(int source_row, const QModelIndex& source_parent) const Q_DECL_OVERRIDE
+    {
+        if (!ProxyModel::filterAcceptsRow(source_row, source_parent))
+            return false;
+        const QAbstractItemModel* m = sourceModel();
+        if (m->index(source_row, ModelSud::ColDeleted, source_parent).data().toBool())
+            return false;
+        if (static_cast<Brauhelfer::SudStatus>(m->index(source_row, ModelSud::ColStatus, source_parent).data().toInt()) != Brauhelfer::SudStatus::Rezept)
+            return false;
+        const double sw = m->index(source_row, ModelSud::ColSW, source_parent).data().toDouble();
+        const double sre = m->index(source_row, ModelSud::ColSREErwartet, source_parent).data().toDouble();
+        const double jungbier = m->index(source_row, ModelSud::ColSWJungbier, source_parent).data().toDouble();
+        return sw > 0.0 && sre > 0.0 && sre < sw - 0.5 && jungbier >= sw - 0.05;
+    }
+};
+
 class InvalidIdProxyModel : public ProxyModel
 {
 public:
@@ -180,7 +209,8 @@ DlgDatabaseCleaner::DlgDatabaseCleaner(QWidget *parent) :
         [this](){return this->testRange4();},
         [this](){return this->testRange5();},
         [this](){return this->testRange6();},
-        [this](){return this->testRange7();}
+        [this](){return this->testRange7();},
+        [this](){return this->testJungbier();}
     };
     mItTestFncs = mTestFncs.begin();
     next();
@@ -211,6 +241,8 @@ void DlgDatabaseCleaner::next()
         return;
     }
 
+    mJungbierModus = false;
+    ui->btnDelete->setText(tr("Ausgewählte Einträge löschen"));
     bool ret = (*mItTestFncs)();
     ++mItTestFncs;
     if (ret)
@@ -507,8 +539,46 @@ void DlgDatabaseCleaner::on_btnWeiter_clicked()
         next();
 }
 
+bool DlgDatabaseCleaner::testJungbier()
+{
+    SqlTableModel* model = bh->modelSud();
+    JungbierProxyModel* proxy = new JungbierProxyModel(ui->tableView);
+    proxy->setSourceModel(model);
+    if (proxy->rowCount() == 0)
+        return true;
+    ui->lblTitle->setText(tr("Rezepte mit „Restextrakt Jungbier“ = Stammwürze (beim Abfüllen 0 g Zucker). "
+                             "„Vorbelegen“ setzt den erwarteten Restextrakt ein; der Wert lässt sich auch direkt ändern:"));
+    ui->lblModel->setText(model->tableName());
+    ui->tableView->setModel(proxy);
+    for (int c = 0; c < model->columnCount(); ++c)
+        ui->tableView->setColumnHidden(c, true);
+    for (int c : {static_cast<int>(ModelSud::ColSudname), static_cast<int>(ModelSud::ColSW),
+                  static_cast<int>(ModelSud::ColSREErwartet), static_cast<int>(ModelSud::ColSWJungbier)})
+        ui->tableView->setColumnHidden(c, false);
+    connect(ui->tableView->selectionModel(), &QItemSelectionModel::selectionChanged, this, &DlgDatabaseCleaner::selectionChanged);
+    ui->tableView->selectAll();
+    ui->tableView->setFocus();
+    setTableIds(0);
+    mJungbierModus = true;
+    ui->btnDelete->setText(tr("Vorbelegen"));
+    ui->btnDelete->setVisible(true);
+    return false;
+}
+
 void DlgDatabaseCleaner::on_btnDelete_clicked()
 {
+    if (mJungbierModus)
+    {
+        // Zeilen verschwinden nach dem Setzen aus dem Filter: Quellzeilen vorher merken
+        QAbstractProxyModel *proxy = static_cast<QAbstractProxyModel*>(ui->tableView->model());
+        QList<int> zeilen;
+        for (const QModelIndex& index : ui->tableView->selectionModel()->selectedRows())
+            zeilen.append(proxy->mapToSource(index).row());
+        for (int r : std::as_const(zeilen))
+            bh->modelSud()->setData(r, ModelSud::ColSWJungbier, bh->modelSud()->data(r, ModelSud::ColSREErwartet));
+        selectionChanged();
+        return;
+    }
     SqlTableModel *model = static_cast<SqlTableModel*>(ui->tableView->model());
     QModelIndexList indices = ui->tableView->selectionModel()->selectedRows();
     std::sort(indices.begin(), indices.end(), [](const QModelIndex & a, const QModelIndex & b){ return a.row() > b.row(); });

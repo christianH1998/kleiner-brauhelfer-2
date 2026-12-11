@@ -1,4 +1,5 @@
 #include "dlgetikett.h"
+#include <QPointer>
 #include "ui_dlgetikett.h"
 #include <QMessageBox>
 #include <QDirIterator>
@@ -759,8 +760,9 @@ void DlgEtikett::toPdf()
     printer.setColorMode(QPrinter::Color);
     gSettings->endGroup();
 
-    gSettings->beginGroup("General");
-    QString path = gSettings->value("exportPath", QDir::homePath()).toString();
+    // ext-s22: Gruppe "General" nur zum Lesen/Schreiben des Pfads oeffnen. Beim Zeichnen muss sie
+    // geschlossen sein, sonst lesen startIndex()/versatz() unter "General/..." (Startposition ignoriert).
+    const QString path = gSettings->valueInGroup("General", "exportPath", QDir::homePath()).toString();
     QString fileName = QFileDialog::getSaveFileName(this, tr("PDF speichern unter"),
                                                     path + "/" + mSud->getSudname() + "_" + tr("Etikett") + ".pdf", QStringLiteral("PDF (*.pdf)"));
     if (!fileName.isEmpty())
@@ -772,11 +774,10 @@ void DlgEtikett::toPdf()
         savePageLayout(&printer);
 
         QFileInfo fi(fileName);
-        gSettings->setValue("exportPath", fi.absolutePath());
+        gSettings->setValueInGroup("General", "exportPath", fi.absolutePath());
 
         QDesktopServices::openUrl(QUrl::fromLocalFile(fileName));
     }
-    gSettings->endGroup();
     if (!fileName.isEmpty())
         nachDruckFragen(gesamtAnzahl());
   #endif
@@ -1478,7 +1479,16 @@ void DlgEtikett::nachDruckFragen(int anzahl)
             ? tr("Wurden die Etiketten auf den Bogen gedruckt? Der Bogen ist dann voll; der nächste Druck beginnt auf einem neuen Bogen.")
             : tr("Wurden die Etiketten auf den Bogen gedruckt? Dann ist das nächste freie Etikett Zeile %1, Spalte %2.")
                   .arg(b.zeile(neu)).arg(b.spalte(neu));
-    if (QMessageBox::question(this, tr("Startposition weiterschalten?"), text) == QMessageBox::Yes)
+    // ext-s22: Rueckfrage auf dem Heap; wird der Dialog waehrenddessen geschlossen (deleteLater im
+    // verschachtelten Event-Loop), endet exec() sauber und es wird nichts mehr angefasst.
+    QPointer<DlgEtikett> self(this);
+    QPointer<QMessageBox> box = new QMessageBox(QMessageBox::Question, tr("Startposition weiterschalten?"), text,
+                                                QMessageBox::Yes | QMessageBox::No, this);
+    const int antwort = box->exec();
+    if (!self)
+        return;
+    delete box;
+    if (antwort == QMessageBox::Yes)
         startSetzen(neu);
 }
 #endif

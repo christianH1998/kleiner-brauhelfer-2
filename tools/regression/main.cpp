@@ -19,6 +19,7 @@
 //   --braumodus: statt Dump Schrittliste/Zeitplan/Nebenaufgaben je Sud als Text in <ausgabe> (ext-s16).
 //   --anlage-standard: vorher alle Anlagen im Speicher auf Verfahren 0 / Tauchkuehler setzen (ext-s18c,
 //                      Vergleich mit dem bisherigen Ablauf).
+//   --rundlauf-s22: Sudliste nach Kopieren/Teilen/Import, BeerXML-Rundweg, Kalibrierung geteilter Sud (ext-s22, Exit 0 = OK).
 //   --rundlauf-braumodus: Ablauf simulieren, Fortsetzen und Entfernen pruefen (ext-s16, Exit 0 = OK).
 //   --rundlauf-vorbereitung: Startseite Braumodus (Behaelterzahl, Zuordnung, Warnungen, Checkliste) und Plausibilitaet (ext-s18b, Exit 0 = OK).
 //   --rundlauf-etiketten: Etikettenbogen (Raster, Startposition, Seiten, JSON) (ext-s19a, Exit 0 = OK).
@@ -46,6 +47,8 @@
 #include "brauvorbereitung.h"
 #include "plausibilitaet.h"
 #include "datenbankexport.h"
+#include "importexport.h"
+#include "proxymodelsud.h"
 
 static QJsonValue toJson(const QVariant& v)
 {
@@ -2361,6 +2364,209 @@ static int rundlaufBraumodus(Brauhelfer& bh, QTextStream& out)
     return fehler;
 }
 
+// ---- Rundlauftest S22 (ext-s22) ----
+// Sudliste nach Kopieren/Teilen/Import ohne Zusatzzeile (B4), BeerXML-Rundweg (B1 Hopfen in g, B2 Rasttypen,
+// B3 keine doppelte Einmaisch-Zeile, V2 Hefeanzahl), kbh-/MMuM-Import, Kalibrierung mit geteiltem Sud (V1).
+static QList<int> zeilenVonSud(SqlTableModel* m, int colSudId, const QVariant& sudId)
+{
+    QList<int> z;
+    const int colDeleted = m->fieldIndex(QStringLiteral("deleted"));
+    for (int r = 0; r < m->rowCount(); ++r)
+        if (m->data(r, colSudId) == sudId && !m->data(r, colDeleted).toBool())
+            z.append(r);
+    return z;
+}
+
+static int rundlaufS22(Brauhelfer& bh, QTextStream& out)
+{
+    int fehler = 0;
+    ModelSud* ms = bh.modelSud();
+
+    // B4: Sudliste (ProxyModelSud, alle Stati) = nicht geloeschte Sude, keine Zeile ohne Namen
+    ProxyModelSud liste;
+    liste.setSourceModel(ms);
+    liste.setFilterStatus(ProxyModelSud::Alle);
+    auto pruefeListe = [&](const QString& wann) {
+        int erwartet = 0;
+        for (int r = 0; r < ms->rowCount(); ++r)
+            if (!ms->data(r, ModelSud::ColDeleted).toBool())
+                ++erwartet;
+        int leer = 0;
+        for (int r = 0; r < liste.rowCount(); ++r)
+            if (liste.data(liste.index(r, ModelSud::ColSudname)).toString().isEmpty())
+                ++leer;
+        if (liste.rowCount() != erwartet || leer > 0)
+        {
+            out << "FEHLER Sudliste " << wann << ": " << liste.rowCount() << " Zeilen, erwartet " << erwartet << ", ohne Namen " << leer << "\n";
+            ++fehler;
+        }
+        else
+            out << "OK Sudliste " << wann << ": " << erwartet << " Zeilen\n";
+    };
+    pruefeListe(QStringLiteral("Start"));
+    int quelle = -1;
+    for (int r = 0; r < ms->rowCount() && quelle < 0; ++r)
+        if (!ms->data(r, ModelSud::ColDeleted).toBool())
+            quelle = r;
+    const QVariant quelleId = ms->data(quelle, ModelSud::ColID);
+    bh.sudKopieren(quelleId.toInt(), QStringLiteral("S22 Kopie"));
+    pruefeListe(QStringLiteral("nach Kopieren"));
+    bh.sudTeilen(quelleId.toInt(), ms->data(quelle, ModelSud::ColSudname).toString() + QStringLiteral(" I"), QStringLiteral("S22 Teil II"), 0.5);
+    pruefeListe(QStringLiteral("nach Teilen"));
+    ImportExport::importKbh(&bh, ImportExport::exportKbh(&bh, quelle));
+    pruefeListe(QStringLiteral("nach Import kbh"));
+
+    // BeerXML-Rundweg je Sud
+    auto rasttypErwartet = [&](int r, bool erste) {
+        const auto typ = static_cast<Brauhelfer::RastTyp>(bh.modelMaischplan()->data(r, ModelMaischplan::ColTyp).toInt());
+        if (erste)
+            return Brauhelfer::RastTyp::Einmaischen;
+        switch (typ)
+        {
+        case Brauhelfer::RastTyp::Einmaischen:
+        case Brauhelfer::RastTyp::Zubruehen:
+        case Brauhelfer::RastTyp::Zuschuetten:
+            return bh.modelMaischplan()->data(r, ModelMaischplan::ColMengeWasser).toDouble() >= 0.05
+                    ? Brauhelfer::RastTyp::Zubruehen : Brauhelfer::RastTyp::Aufheizen;
+        case Brauhelfer::RastTyp::Dekoktion:
+            return Brauhelfer::RastTyp::Dekoktion;
+        default:
+            return Brauhelfer::RastTyp::Aufheizen;
+        }
+    };
+    const int anzahlSude = ms->rowCount();
+    int gepruefte = 0;
+    for (int row = 0; row < anzahlSude; ++row)
+    {
+        if (ms->data(row, ModelSud::ColDeleted).toBool())
+            continue;
+        const QString name = ms->data(row, ModelSud::ColSudname).toString();
+        const QVariant id = ms->data(row, ModelSud::ColID);
+        const QByteArray xml = ImportExport::exportBeerXml(&bh, row);
+        const int neu = ImportExport::importBeerXml(&bh, xml);
+        if (neu < 0)
+        {
+            out << "FEHLER BeerXML-Import " << name << "\n";
+            ++fehler;
+            continue;
+        }
+        const QVariant neuId = ms->data(neu, ModelSud::ColID);
+        QStringList f;
+        // Hopfen (Kochgaben) in g
+        const QList<int> h1 = zeilenVonSud(bh.modelHopfengaben(), ModelHopfengaben::ColSudID, id);
+        const QList<int> h2 = zeilenVonSud(bh.modelHopfengaben(), ModelHopfengaben::ColSudID, neuId);
+        if (h1.size() != h2.size())
+            f << QStringLiteral("Hopfengaben %1 statt %2").arg(h2.size()).arg(h1.size());
+        else
+            for (int i = 0; i < h1.size(); ++i)
+            {
+                const double a = bh.modelHopfengaben()->data(h1[i], ModelHopfengaben::Colerg_Menge).toDouble();
+                const double b = bh.modelHopfengaben()->data(h2[i], ModelHopfengaben::Colerg_Menge).toDouble();
+                if (std::fabs(a - b) > 0.06)
+                    f << QStringLiteral("Hopfen %1: %2 g statt %3 g").arg(i + 1).arg(b).arg(a);
+            }
+        // Maischplan: gleiche Zeilenzahl, Typen wie erwartet
+        const QList<int> m1 = zeilenVonSud(bh.modelMaischplan(), ModelMaischplan::ColSudID, id);
+        const QList<int> m2 = zeilenVonSud(bh.modelMaischplan(), ModelMaischplan::ColSudID, neuId);
+        if (m1.size() != m2.size())
+            f << QStringLiteral("Maischplan %1 statt %2 Zeilen").arg(m2.size()).arg(m1.size());
+        else
+            for (int i = 0; i < m1.size(); ++i)
+            {
+                const auto soll = rasttypErwartet(m1[i], i == 0);
+                const auto ist = static_cast<Brauhelfer::RastTyp>(bh.modelMaischplan()->data(m2[i], ModelMaischplan::ColTyp).toInt());
+                if (soll != ist)
+                    f << QStringLiteral("Rast %1: Typ %2 statt %3").arg(i + 1).arg(static_cast<int>(ist)).arg(static_cast<int>(soll));
+            }
+        // Hefe: Anzahl >= 1
+        for (int r : zeilenVonSud(bh.modelHefegaben(), ModelHefegaben::ColSudID, neuId))
+            if (bh.modelHefegaben()->data(r, ModelHefegaben::ColMenge).toInt() < 1)
+                f << QStringLiteral("Hefeanzahl 0");
+        if (f.isEmpty())
+            ++gepruefte;
+        else
+        {
+            out << "FEHLER BeerXML-Rundweg " << name << ": " << f.join(QStringLiteral("; ")) << "\n";
+            ++fehler;
+        }
+    }
+    out << "OK BeerXML-Rundweg: " << gepruefte << " Sude ohne Abweichung\n";
+    pruefeListe(QStringLiteral("nach Import BeerXML"));
+    ImportExport::importMaischeMalzundMehr(&bh, ImportExport::exportMaischeMalzundMehr(&bh, quelle));
+    pruefeListe(QStringLiteral("nach Import MMuM"));
+
+    // B2: BeerXML wie von anderen Programmen (alle Schritte "Infusion", nur der erste mit Wasser)
+    {
+        const QByteArray fremd =
+            "<RECIPES><RECIPE><VERSION>1</VERSION><NAME>S22 Fremd</NAME><BATCH_SIZE>20</BATCH_SIZE><BOIL_TIME>60</BOIL_TIME>"
+            "<STYLE><OG_MIN>1.048</OG_MIN><OG_MAX>1.052</OG_MAX></STYLE>"
+            "<HOPS><HOP><VERSION>1</VERSION><NAME>Testhopfen</NAME><AMOUNT>0.025</AMOUNT><TIME>60</TIME><ALPHA>5</ALPHA><USE>Boil</USE></HOP></HOPS>"
+            "<YEASTS><YEAST><VERSION>1</VERSION><NAME>Unbekannte Hefe</NAME></YEAST></YEASTS>"
+            "<MASH><MASH_STEPS>"
+            "<MASH_STEP><VERSION>1</VERSION><NAME>Einmaischen</NAME><TYPE>Infusion</TYPE><INFUSE_AMOUNT>15</INFUSE_AMOUNT><STEP_TEMP>57</STEP_TEMP><STEP_TIME>10</STEP_TIME></MASH_STEP>"
+            "<MASH_STEP><VERSION>1</VERSION><NAME>Maltoserast</NAME><TYPE>Infusion</TYPE><INFUSE_AMOUNT>0</INFUSE_AMOUNT><STEP_TEMP>63</STEP_TEMP><STEP_TIME>40</STEP_TIME></MASH_STEP>"
+            "<MASH_STEP><VERSION>1</VERSION><NAME>Abmaischen</NAME><TYPE>Temperature</TYPE><STEP_TEMP>78</STEP_TEMP><STEP_TIME>5</STEP_TIME></MASH_STEP>"
+            "</MASH_STEPS></MASH></RECIPE></RECIPES>";
+        const int neu = ImportExport::importBeerXml(&bh, fremd);
+        const QVariant neuId = ms->data(neu, ModelSud::ColID);
+        const QList<int> m = zeilenVonSud(bh.modelMaischplan(), ModelMaischplan::ColSudID, neuId);
+        QList<int> typen;
+        for (int r : m)
+            typen.append(bh.modelMaischplan()->data(r, ModelMaischplan::ColTyp).toInt());
+        const QList<int> hopfen = zeilenVonSud(bh.modelHopfengaben(), ModelHopfengaben::ColSudID, neuId);
+        const QList<int> hefe = zeilenVonSud(bh.modelHefegaben(), ModelHefegaben::ColSudID, neuId);
+        const bool ok = typen == QList<int>{0, 1, 1}
+                && hopfen.size() == 1 && std::fabs(bh.modelHopfengaben()->data(hopfen[0], ModelHopfengaben::Colerg_Menge).toDouble() - 25.0) < 1e-6
+                && hefe.size() == 1 && bh.modelHefegaben()->data(hefe[0], ModelHefegaben::ColMenge).toInt() == 1;
+        QStringList t;
+        for (int x : typen)
+            t << QString::number(x);
+        out << (ok ? "OK" : "FEHLER") << " BeerXML fremd: Rasttypen " << t.join(QStringLiteral(",")) << ", Hopfen "
+            << (hopfen.isEmpty() ? 0.0 : bh.modelHopfengaben()->data(hopfen[0], ModelHopfengaben::Colerg_Menge).toDouble()) << " g, Hefe "
+            << (hefe.isEmpty() ? 0 : bh.modelHefegaben()->data(hefe[0], ModelHefegaben::ColMenge).toInt()) << "\n";
+        if (!ok)
+            ++fehler;
+    }
+
+    // V1: geteilter Sud zaehlt in der Kalibrierung einmal
+    {
+        ModelAusruestung* anlagen = bh.modelAusruestung();
+        bool getestet = false;
+        for (int a = 0; a < anlagen->rowCount() && !getestet; ++a)
+        {
+            const QString anlage = anlagen->data(a, ModelAusruestung::ColName).toString();
+            const Kalibrierung::Ergebnis vor = Kalibrierung::berechne(&bh, anlage, Kalibrierung::Ausbeute, Kalibrierung::Median, 999, false);
+            for (const Kalibrierung::Eintrag& e : vor.eintraege)
+            {
+                if (e.status != Kalibrierung::Verwendet)
+                    continue;
+                auto teile = [](const Kalibrierung::Ergebnis& erg) {
+                    int n = 0;
+                    for (const Kalibrierung::Eintrag& x : erg.eintraege)
+                        if (x.status == Kalibrierung::Ignoriert && x.grund.contains(QStringLiteral("geteilten")))
+                            ++n;
+                    return n;
+                };
+                bh.sudTeilen(e.sudId.toInt(), e.sudname + QStringLiteral(" I"), e.sudname + QStringLiteral(" II"), 0.5);
+                const Kalibrierung::Ergebnis nach = Kalibrierung::berechne(&bh, anlage, Kalibrierung::Ausbeute, Kalibrierung::Median, 999, false);
+                // Kopien/Teile aus den Schritten oben zaehlen schon vorher als Teil; das neue Teilen ergibt genau einen mehr
+                const int teil = teile(nach) - teile(vor);
+                const bool ok = nach.verfuegbar == vor.verfuegbar && teil == 1 && std::fabs(nach.wert - vor.wert) < 1e-9;
+                out << (ok ? "OK" : "FEHLER") << " Kalibrierung geteilter Sud \"" << e.sudname << "\" (" << anlage << "): verfuegbar "
+                    << vor.verfuegbar << " -> " << nach.verfuegbar << ", als Teil markiert " << teil << ", Wert "
+                    << vor.wert << " -> " << nach.wert << "\n";
+                if (!ok)
+                    ++fehler;
+                getestet = true;
+                break;
+            }
+        }
+        if (!getestet)
+            out << "HINWEIS Kalibrierung: kein verwendeter Sud zum Teilen gefunden\n";
+    }
+    return fehler;
+}
+
 int main(int argc, char *argv[])
 {
     QCoreApplication app(argc, argv);
@@ -2475,6 +2681,16 @@ int main(int argc, char *argv[])
         {
             QTextStream out(stdout);
             int fehler = rundlaufNachiso(bh, out);
+            out.flush();
+            bh.discard();
+            bh.disconnectDatabase();
+            return fehler == 0 ? 0 : 3;
+        }
+
+        if (args.contains(QStringLiteral("--rundlauf-s22")) && !save)
+        {
+            QTextStream out(stdout);
+            int fehler = rundlaufS22(bh, out);
             out.flush();
             bh.discard();
             bh.disconnectDatabase();

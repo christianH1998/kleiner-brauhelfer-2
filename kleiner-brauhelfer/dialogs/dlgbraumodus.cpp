@@ -372,6 +372,9 @@ void DlgBraumodus::ereignisseAktualisieren(const QDateTime &now, bool &faellig)
         mLblNaechstesKopf->setVisible(!aktiv.isEmpty() || !vorschau.isEmpty());
     }
     // Texte, Vorwarnung und Faelligkeit
+    // ext-s22: im Endschritt (z. B. nach "Hefe später zugeben") sind offene Gaben nicht mehr "JETZT
+    // fällig", sondern nur noch unbestätigt: kein Alarm, Knopf "Erledigt" bleibt zum Nachtragen
+    const bool imEndschritt = mAktuell >= 0 && mAktuell < mSchritte.size() && mSchritte[mAktuell].abschluss;
     QSet<int> neuFaellig;
     for (const auto &paar : mEreignisLabels)
     {
@@ -401,6 +404,11 @@ void DlgBraumodus::ereignisseAktualisieren(const QDateTime &now, bool &faellig)
                         weckerKurz();
                     }
                 }
+            }
+            else if (imEndschritt)
+            {
+                text = tr("nicht bestätigt: %1").arg(ev.text);
+                farbe = QStringLiteral("#808080");
             }
             else
             {

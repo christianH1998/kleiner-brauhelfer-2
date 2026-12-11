@@ -66,6 +66,7 @@ private:
     void setupHefe();
     void updateHefe();
     void hefeArtGewaehlt(int index);
+    void anstelltagEinheitSetzen();
 
 private:
     Ui::TabBraudaten *ui;

@@ -1,7 +1,7 @@
 # Optimierungsliste und Bugfix-Vorschlagsplan (Stand S21, 2026-12-11)
 
-Ergebnis des Endtests S21 (`doc/claude/endtest-s21.md`). Nichts davon ist umgesetzt. Grundlage für die
-nächste Stufe. Priorität: hoch / mittel / niedrig. Aufwand: klein (< 1 h), mittel (halber Tag), groß.
+Ergebnis des Endtests S21 (`doc/claude/endtest-s21.md`). **Stand S22 (2026-12-11):** umgesetzt und
+geprüft, siehe Abschnitt E und `doc/claude/endtest-s22.md`; O1 und O7 laut Anwender nicht gefordert. Priorität: hoch / mittel / niedrig. Aufwand: klein (< 1 h), mittel (halber Tag), groß.
 Zeilennummern: Stand der Arbeitskopie S21.
 
 ## A. Fehler (Bugs)
@@ -52,3 +52,26 @@ Erledigt im Nachtest: O8 (Flüssighefe mit Starter geprüft, bestanden).
 4. **Später / nach Rückfrage** (V1, V3–V6, O3–O7): einzeln entscheiden; keiner davon verfälscht Daten.
 
 Kritische Fehler (Datenverlust/Absturz im Normalbetrieb): keine. B5 ist der einzige Fehler mit Priorität hoch. Vor der Umsetzung mit dem Anwender abstimmen.
+
+## E. Stand nach S22 (2026-12-11)
+
+| Nr. | Status | Umsetzung | Nachweis |
+|---|---|---|---|
+| B1 | behoben | `importBeerXml`: Hopfen `AMOUNT` × 1000 | `--rundlauf-s22` BeerXML-Rundweg (Mengen ± 0,06 g) |
+| B2 | behoben | `importBeerXml`: Rasten lesen `TYPE` | `--rundlauf-s22` fremde Datei: Typen 0,1,1 |
+| B3 | behoben | 1. Schritt Infusion (oder ohne Typ) wird selbst „Einmaischen“ (Wasser/Malz 100 %), sonst Zusatzzeile wie bisher; Infusion mit Zugabe → Zubrühen, Decoction → Dekoktion, sonst Aufheizen | `--rundlauf-s22` Zeilenzahl Maischplan |
+| B4 | behoben | `SqlTableModel::insertRowOhneSignale`: inneres `insertRow` in `append`/`appendDirect` ohne zweites `rowsInserted` (Ursache: Proxy übernahm die Zeile doppelt; Altfehler des Originals) | `--rundlauf-s22` Sudliste nach Kopieren/Teilen/Import; App: „17 / 17“ nach Kopieren |
+| B5 | behoben | `DlgEtikett::toPdf`: `exportPath` über `valueInGroup`/`setValueInGroup`, beim Zeichnen keine Gruppe offen | App: PDF Start Zeile 8/Spalte 3 → Seite 1 ein Etikett bei 140/256 mm, Seite 2 19 Etiketten |
+| V1 | behoben | `Kalibrierung::berechne`: gleiches Braudatum + gleicher Wert = Teil eines geteilten Suds, nur einmal gewertet („Ignoriert“) | `--rundlauf-s22` Kalibrierung (Wert und Anzahl unverändert) |
+| V2 | behoben | BeerXML-Hefe: Anzahl = ⌈Menge / Würzemenge der Hefe aus dem Lager⌉, sonst ⌈Menge / 20 L⌉, mindestens 1 | `--rundlauf-s22` Hefeanzahl ≥ 1 |
+| V3 | behoben | `DlgAusruestung::loadSettings`: rechte Spalte nach dem Wiederherstellen mindestens so breit wie ihr Inhalt (höchstens 60 %); „Ansicht zurücksetzen“ löscht jetzt auch `splitterStateLeft/Vertical` | App bei Skalierung 0,6: rechte Spalte 274 statt 134 px |
+| V4 | behoben | `Brauablauf`: fallende Stufe heißt „Abkühlen auf …“, ohne Heizen und Aufheizzeit | `--braumodus`: genau eine geänderte Zeile |
+| V5 | kein Fehler | Fehldiagnose: UI-Automation liest den Rohwert; der Delegate zeigt „4,5“ | – |
+| V6 | behoben | `nachDruckFragen` mit `QPointer` auf Dialog und Rückfrage | App: Etikett-Dialog bei offener Rückfrage geschlossen, kein Absturz |
+| O1 | nicht gefordert | Übersetzungen: lupdate meldet 1559 neue Texte je Sprache (en/sv/nl), ~2050 unfertig | Anwender 2026-12-11 |
+| O2 | behoben | Einheit „Tag/Tage nach dem Brautag“ je Wert; Endschritt-Text Einzahl/Mehrzahl | App: 1 → „Tag“, 3 → „Tage“ |
+| O3 | behoben | Endschritt: offene Erinnerungen grau „nicht bestätigt: …“, ohne Alarm | App: Endschritt Maibock Kopie |
+| O4 | behoben | `Chart3::clear` leert alle Graphen, `rescale` ohne sichtbare Graphen ohne Achsenbeschriftung | App: leere Diagramme ohne 01.01.1970 |
+| O5 | behoben | neues `AddRowCommand` (Undo/Redo); Hefe wählen und „Jetzt anstellen…“ (erste Gärverlauf-Zeilen im selben Makro) | App: Strg+Z/Strg+Y |
+| O6 | behoben | Datenbank-Bereinigung: letzter Test „Restextrakt Jungbier = Stammwürze“, Knopf „Vorbelegen“ | App: helles Kellerbier vorbelegt |
+| O7 | nicht gefordert | Mausrad auf Spinfeldern unverändert (Qt-Standard) | Anwender 2026-12-11 |

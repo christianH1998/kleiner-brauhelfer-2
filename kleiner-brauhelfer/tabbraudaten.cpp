@@ -173,9 +173,16 @@ void TabBraudaten::setupHefe()
         updateHefe();
     });
     connect(mTbAnstelltag, &QSpinBox::valueChanged, this, [this](int value) {
+        anstelltagEinheitSetzen();
         if (mTbAnstelltag->hasFocus())
             HefeAnstellen::setAnstelltag(mSud, value);
     });
+}
+
+void TabBraudaten::anstelltagEinheitSetzen()
+{
+    // ext-s22: "1 Tag" / "n Tage"
+    mLblAnstelltagEinheit->setText(mTbAnstelltag->value() == 1 ? tr("Tag nach dem Brautag") : tr("Tage nach dem Brautag"));
 }
 
 void TabBraudaten::hefeArtGewaehlt(int index)
@@ -228,6 +235,7 @@ void TabBraudaten::updateHefe()
         mTbAnstelltag->setValue(qMax(1, tag));
     mTbAnstelltag->setVisible(tag > 0);
     mLblAnstelltagEinheit->setVisible(tag > 0);
+    anstelltagEinheitSetzen();
     mCbAnstellen->setEnabled(!gebraut && hatHefe);
     mTbAnstelltag->setEnabled(!gebraut && hatHefe);
     const QDateTime angestellt = mSud->bh()->modelSud()->anstellzeitpunkt(mSud->row());

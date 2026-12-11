@@ -2,7 +2,7 @@
 
 Fachliche und funktionale Spezifikation für einen **eigenständigen Brautag-Begleiter** (Zielplattform: Android-App „Braumeister“). Die Datei ist in sich abgeschlossen. Sie beschreibt Wissen, Formeln, Datenmodell, Ablauflogik und Bedienkonzept, aber keine Programmstruktur.
 
-- Stand: 2026-12-11, Version 0.10 (nach der Referenzumsetzung des Braumodus, der Startseite mit Geräten und Wärmemodellen sowie dem Schritt „Brauanlage und Einstellungen“; ab 0.9 Teil B mit Gärung und Abfüllen; 0.9.1 Präzisierungen für die Android-Umsetzung der Formeln; 0.10 Hefe-Auswahl am Brautag, Anstellen an einem späteren Tag, geschätzte Endvergärung beim Abfüllen). Wird nach jeder Umsetzungsstufe ergänzt (Abschnitt 13).
+- Stand: 2026-12-11, Version 0.11 (nach der Referenzumsetzung des Braumodus, der Startseite mit Geräten und Wärmemodellen sowie dem Schritt „Brauanlage und Einstellungen“; ab 0.9 Teil B mit Gärung und Abfüllen; 0.9.1 Präzisierungen für die Android-Umsetzung der Formeln; 0.10 Hefe-Auswahl am Brautag, Anstellen an einem späteren Tag, geschätzte Endvergärung beim Abfüllen; 0.11 Abkühlen bei fallender Rasttemperatur, unbestätigte Erinnerungen im Endschritt). Wird nach jeder Umsetzungsstufe ergänzt (Abschnitt 13).
 - Referenz: Die Inhalte stammen aus dem Desktop-Programm *kleiner-brauhelfer-2* (Fork) und werden dort als „Braumodus“ umgesetzt. Die App soll **ganz eigenständig** arbeiten, also mit eigener Rezepteingabe und eigener Rechnung, ohne Datenaustausch mit dem Desktop.
 - Kennzeichnung der Herkunft: **[C]** entspricht dem Referenzprogramm · **[Q]** in Quelle geprüft · **[S]** nur Sekundärquelle · **[A]** eigene Ableitung · **[U]** ungeklärte Annahme/Richtwert.
 - Einheiten: Volumen in L (bei 20 °C, wenn nicht anders gesagt), Masse in kg (Malz) bzw. g (Hopfen), Temperatur in °C, Extrakt in °P (Masseprozent), Zeit in min, Leistung in kW.
@@ -370,7 +370,7 @@ Die Schritte 17–19 entfallen, wenn der Anstelltag > 0 ist und noch kein Anstel
 | Typ | Teilschritte |
 |---|---|
 | Einmaischen | H „Malz einrühren: m kg (T_Malz °C) in V L Wasser (T_Wasser °C)“ → **M/C** „Temperatur erreicht?“ (Messwert 100+n/T, Soll Rasttemperatur) → C Rast |
-| Aufheizen | A auf Rasttemperatur (Start = Quittung der vorigen Rast) → „Temperatur erreicht“ (100+n/T) → C Rast |
+| Aufheizen | A auf Rasttemperatur (Start = Quittung der vorigen Rast) → „Temperatur erreicht“ (100+n/T) → C Rast. **Liegt die Rasttemperatur mehr als 0,5 °C unter der vorigen** (z. B. Abmaischen 76 °C → Läuterruhe 50 °C), heißt der Schritt „Abkühlen auf x °C“: nicht heizen, unter Rühren abkühlen lassen, keine Aufheizzeit als Sollwert, Heizquellen aus (ab 0.11) |
 | Zubrühen | H „V L Wasser mit T °C zubrühen“ (das Wasser wurde als Nebenaufgabe vorgeheizt) → Temperatur (100+n/T) → C Rast |
 | Zuschütten | H „m kg Malz (Namen) mit V L Wasser (T °C) zuschütten“ → Temperatur → C Rast |
 | Dekoktion | H „V L Teilmaische ziehen“ → [Zwischenrast: A auf T_Extra2 + C Dauer_Extra2] → A auf T_Extra1 + C Dauer_Extra1 (Kochen der Teilmaische) → H „Teilmaische zurückgeben, umrühren“ → Temperatur (100+n/T) → C Rast |
@@ -529,7 +529,7 @@ Messungen, die *während* eines Schritts fällig werden, erscheinen als hervorge
 - Eingabefelder zeigen den Sollwert grau vorbelegt. Gespeichert wird **nur ein bestätigter oder geänderter Wert**, nie unbemerkt der Sollwert.
 
 ### 6.4 Ereignisse (Erinnerungen)
-Ereignis = (Uhrzeit oder Offset zu einem Bezugsschritt, Text, Mengen, Quittungs-Code). Restzeiten werden in Minuten angezeigt („in 27 min“, „fällig seit 10 min“), nicht als mm:ss, damit man sie nicht mit einer Uhrzeit verwechselt. Ablauf: Vorwarnung (Standard 1 min vorher, dezent) → fällig (Alarm wie Countdown-Ende) → „Erledigt“ (Zeitstempel ins Protokoll). Offene Ereignisse bleiben oben in der Liste „Als Nächstes“ rot stehen.
+Ereignis = (Uhrzeit oder Offset zu einem Bezugsschritt, Text, Mengen, Quittungs-Code). Restzeiten werden in Minuten angezeigt („in 27 min“, „fällig seit 10 min“), nicht als mm:ss, damit man sie nicht mit einer Uhrzeit verwechselt. Ablauf: Vorwarnung (Standard 1 min vorher, dezent) → fällig (Alarm wie Countdown-Ende) → „Erledigt“ (Zeitstempel ins Protokoll). Offene Ereignisse bleiben oben in der Liste „Als Nächstes“ rot stehen. **Im Endschritt** (Brautag abgeschlossen) werden noch offene Ereignisse nicht mehr alarmiert, sondern grau als „nicht bestätigt: …“ mit Knopf „Erledigt“ gelistet (z. B. nach einem Sprung ans Ende); so bleiben sie nachtragbar, ohne Daueralarm (ab 0.11).
 
 ### 6.5 Alarm
 Ton/Vibration wiederholt sich (z. B. alle 10 s), bis quittiert wird. Dazu Anzeige im Vollbild bzw. Benachrichtigung bei gesperrtem Gerät. Stummschalten ist pro Alarm möglich, der visuelle Alarm bleibt.
@@ -841,6 +841,7 @@ Ungeprüfte Annahmen, vor einer Veröffentlichung mit Fachliteratur abzugleichen
 | 2026-12-05 | 0.8 | Schritt 0 „Brauanlage und Einstellungen“ (5.2, Code 16), Startseite 5.7 einmalig danach, Anlage nur noch in Schritt 0 wählbar |
 | 2026-11-29 | 0.4 | Anwendertest: Läuterruhe 30 min, Farbmalz in der Läuterruhe, Nachguss-Warmwasser erst in der Läuterruhe, Abwiegelisten und Hopfen-Stückelung (4.10), Messknopf und Anzeige der nächsten Kontrolle, frühes Kochende (siehe 13.3) |
 | 2026-12-11 | 0.10 | Hefe: Anstell-Hefen, Anstelltag, Art aus der Hefe, Hefe wählen am Brautag (3.7, Schritt 19 „Andere Hefe…“); Anstellen an einem späteren Tag mit „Jetzt anstellen“, Gärbeginn = Anstellzeitpunkt, Schritte 17–19 und Nebenaufgabe 10 entfallen (5.9, 5.2, 5.5, Code 9/Beginn); Endvergärung beim Abfüllen ohne Schnellgärprobe geschätzt (14.4, 15.2, 15.4) |
+| 2026-12-11 | 0.11 | Fallende Rasttemperatur = Schritt „Abkühlen auf x °C“ ohne Heizen (5.3); im Endschritt erscheinen nicht quittierte Erinnerungen grau als „nicht bestätigt: …“ ohne Alarm (6.4); Anstelltag-Text mit Einzahl/Mehrzahl „1 Tag / n Tage nach dem Brautag“ |
 | 2026-12-06 | 0.9.1 | Vorbereitung Android S01 (Prüfwerte mit dem Referenzprogramm nachgerechnet): vollständige Eingaben der Prüfwerte 4.8a (Topf Ø 45 bzw. 46 cm, ε 0,3, offen; Ziel 99 statt 99,5 °C), Wirkungsgrade in 4.8a an 3.1 angeglichen (Platte/Induktion 75 %), Emissionsgrad 0,9 für alle Materialien außer Edelstahl/Aluminium (auch Emaille), Rundungsregeln (Aufheizminuten kaufmännisch, Abkühlen ohne Kühler auf 10 min), F13 mit beiden Rechenwegen, Verweis 4.1 → 14.3 und Prüfwert G7 Spindel-Temperaturkorrektur, offener Punkt mittlere Stammwürze für Tinseth |
 
 ### 13.1 Erkenntnisse aus der Referenzumsetzung (S16a)

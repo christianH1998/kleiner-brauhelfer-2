@@ -332,6 +332,7 @@ protected:
     bool mSignalModifiedBlocked;
 
 private:
+    bool insertRowOhneSignale();
     QHash<int, QByteArray> mRoles;
     int mSetDataCnt;
 };

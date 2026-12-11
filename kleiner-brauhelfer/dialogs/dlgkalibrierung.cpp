@@ -331,7 +331,7 @@ void DlgKalibrierung::on_uebernehmen()
         return;
     const Kalibrierung::Parameter p = parameter();
     uebernehmen(mAnlageRow, p, mErgebnis.wert, mErgebnis.anzahl, static_cast<Kalibrierung::Methode>(cbMethode->currentData().toInt()),
-                mErgebnis.altbestand > 0 ? (mHefe ? tr("%n ohne Schnellgärprobe", "", mErgebnis.altbestand) : tr("%n Sude Altbestand", "", mErgebnis.altbestand)) : QString());
+                mErgebnis.altbestand > 0 ? (mHefe ? tr("%n ohne Schnellgärprobe", "", mErgebnis.altbestand) : tr("Altbestand: %n", "", mErgebnis.altbestand)) : QString());
     aktualisieren();
     aktualisierenHistorie();
 }

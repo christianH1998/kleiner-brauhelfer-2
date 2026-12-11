@@ -195,6 +195,7 @@ Eine gebündelte, idempotente Migration in `database_update.cpp` mit `ALTER TABL
   - Bug 3 Anstellen an einem späteren Tag („Jetzt anstellen“): *umgesetzt 2026-12-11* (`DlgAnstellen`, `ModelSud::gaerbeginn/anstellenOffen`, Messwert 9/9)
   - Bug 4 Zucker reagiert auf den Restextrakt des Jungbiers: *umgesetzt 2026-12-11* (`ModelSud::sreEnde`)
   - Bug 5 Abfüllart springt (Mausrad/Tastatur): *umgesetzt 2026-12-11* (`ComboBox::setNurAuswahlliste`)
+- **S22 Befunde Endtest S21 (ext-s22)**: *Anwender 2026-12-11 („mache mit s22 dem fix aller befunde weiter“)*. Keine DB-Änderung. Umgesetzt B1–B5, V1–V4, V6, O2–O6 (V5 kein Fehler); O1 (Übersetzungen) und O7 (Mausrad Spinfelder) nicht gefordert. Status je Befund: `optimierungsliste.md` Abschnitt E, Test: `endtest-s22.md`, neuer Test `--rundlauf-s22`.
 - **Zurückgestellt**: Malzpotential, Zuckerarten-Liste.
 
 ## Kritische Dateien

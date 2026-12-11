@@ -223,6 +223,17 @@ bool SqlTableModel::removeRow(int arow, const QModelIndex &parent)
      return QSqlTableModel::removeRow(arow, parent);
 }
 
+bool SqlTableModel::insertRowOhneSignale()
+{
+    // ext-s22: QSqlTableModel::insertRow meldet die Zeile selbst (rowsInserted). Die Aufrufer melden sie
+    // ein zweites Mal, nachdem die Werte gesetzt sind. Ungefilterte Proxys (Sudliste) nahmen die Zeile
+    // dadurch doppelt auf (leere Zeile bis zum Speichern). Nur die aeussere Meldung gilt.
+    const bool wasBlocked = blockSignals(true);
+    const bool ok = insertRow(rowCount());
+    blockSignals(wasBlocked);
+    return ok;
+}
+
 int SqlTableModel::append(const QMap<int, QVariant> &values)
 {
     qInfo(loggingCategory) << "append():" << tableName();
@@ -231,7 +242,7 @@ int SqlTableModel::append(const QMap<int, QVariant> &values)
 
     int row = -1;
     beginInsertRows(QModelIndex(), rowCount(), rowCount());
-    if (insertRow(rowCount()))
+    if (insertRowOhneSignale())
     {
         row = rowCount() - 1;
         QMap<int, QVariant>::const_iterator it = val.constBegin();
@@ -277,7 +288,7 @@ int SqlTableModel::appendDirect(const QMap<int, QVariant> &values)
 
     int row = -1;
     beginInsertRows(QModelIndex(), rowCount(), rowCount());
-    if (insertRow(rowCount()))
+    if (insertRowOhneSignale())
     {
         row = rowCount() - 1;
         QMap<int, QVariant>::const_iterator it = values.constBegin();

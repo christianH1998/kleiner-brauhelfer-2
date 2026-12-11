@@ -61,6 +61,7 @@ SOURCES += \
     charts/qcustomplot.cpp \
     commands/setmesswertcommand.cpp \
     commands/addmesswertcommand.cpp \
+    commands/addrowcommand.cpp \
     commands/setmodeldatacommand.cpp \
     commands/undostack.cpp \
     dialogs/dlgabout.cpp \
@@ -180,6 +181,7 @@ HEADERS += \
     charts/qcustomplot.h \
     commands/setmesswertcommand.h \
     commands/addmesswertcommand.h \
+    commands/addrowcommand.h \
     commands/setmodeldatacommand.h \
     commands/undostack.h \
     dialogs/dlgabout.h \
